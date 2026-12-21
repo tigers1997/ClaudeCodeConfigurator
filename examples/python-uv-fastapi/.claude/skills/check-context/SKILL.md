@@ -1,7 +1,7 @@
 ---
 name: check-context
 description: Break down what's in the current context window and flag bloat. Use before long sessions or when autocompaction fires earlier than expected.
-effort: minimal
+effort: low
 allowed-tools: Bash(claude:*)
 ---
 

@@ -372,7 +372,7 @@ def build_efficiency_rules(v: dict, tier: str = "basic") -> str:
     if v.get("eff_plan_mode"):
         rules.append("- **Plan mode is cheap.** Read-only, no tool-output accumulation. First 2-3 turns of any non-trivial task.")
     if v.get("eff_haiku_first"):
-        rules.append("- **Haiku-first for reads.** Read-only subagents default to haiku. Fable (CC 2.1.170+) for writes and day-to-day work; opus where Fable 5 isn't available.")
+        rules.append("- **Haiku-first for reads.** Send read-only lookups and mechanical work (docs, test runs) to subagents on haiku or sonnet rather than the session model.")
     if v.get("eff_desc_budget"):
         rules.append("- **Description budget.** Keep skill + subagent descriptions under ~500 words total \u2014 they load every turn.")
     cap = v.get("eff_bash_max_lines")
@@ -587,11 +587,11 @@ def compute_placeholders(form_values: dict, selected: set, module_flags: dict = 
     te_tier = (module_flags or {}).get("token-efficiency", {}).get("tier", "basic")
     v["efficiency_rules"] = build_efficiency_rules(form_values, tier=te_tier)
     # Lightweight skills (check-context, sync-docs, session-retro) carry an
-    # {{effort_frontmatter}} slot. When the user opts into "effort: minimal
+    # {{effort_frontmatter}} slot. When the user opts into "effort: low
     # on simple skills", stamp it; otherwise leave the slot empty so the
     # next line follows directly.
     v["effort_frontmatter"] = (
-        "effort: minimal\n" if form_values.get("eff_effort_minimal") else ""
+        "effort: low\n" if form_values.get("eff_effort_minimal") else ""
     )
     # Stack-specific plugin recommendations for the recommend-plugins module.
     # The template ships a static always-recommended block; this fills the

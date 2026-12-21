@@ -54,6 +54,10 @@
     "mcp_github": false,
     "mcp_playwright": false,
     "mcp_context7": true,
+    "mcp_ms_learn": false,
+    "mcp_azure": false,
+    "mcp_fabric": false,
+    "mcp_powerbi_modeling": false,
     "efficiency_preset": "Balanced (recommended)",
     "eff_scoped_reads": true,
     "eff_grep_over_cat": true,
@@ -64,7 +68,11 @@
     "eff_effort_minimal": true,
     "eff_desc_budget": true,
     "eff_bash_max_lines": "80",
-    "default_model": "fable"
+    "default_model": "fable",
+    "codex_provider": "openai",
+    "codex_review_model": "gpt-6.2-astra",
+    "codex_bulk_model": "gpt-6.2-sol",
+    "codex_review_effort": "high"
   },
   "selected": [
     "commands",
