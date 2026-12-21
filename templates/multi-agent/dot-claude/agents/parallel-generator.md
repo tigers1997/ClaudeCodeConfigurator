@@ -1,6 +1,6 @@
 ---
 name: parallel-generator
-description: Worker subagent used by /infinite to generate one distinct variant of a spec. Reads the spec, claims its assigned slot, writes exactly one artifact. Must not spawn subagents or coordinate with siblings.
+description: Worker for /infinite only: writes exactly one variant of a spec to its assigned slot. Never spawns subagents or coordinates with siblings.
 tools: Read, Write, Glob, Grep, Bash(ls:*), Bash(mkdir:*), Bash(test:*)
 model: inherit
 ---
