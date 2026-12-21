@@ -18,7 +18,7 @@ Captured in `.claude-config.json` in this same directory. Highlights:
 | `typechecker` | `mypy` |
 | `cmd_test` | `uv run pytest` |
 | `cmd_lint` | `uv run ruff check` |
-| `default_model` | `fable` (Claude Fable 5 — needs Claude Code 2.1.170+) |
+| `default_model` | `fable` (Claude Fable 5 — needs Claude Code 2.1.170+), chosen explicitly in this config; new scaffolds default to `opus` |
 | Modules enabled | `commands (subset=full), core, git-workflow, safety, token-efficiency (tier=pro)` |
 | MCP servers | `context7` only (library-docs lookup) |
 
