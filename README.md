@@ -156,7 +156,7 @@ There are 16 modules; legacy IDs (`commands-core`, `agents`, `token-efficiency-p
 The legacy `--preset` flag (slated for removal in v3.0 — use `--persona` instead) maps to one of three bundles:
 
 - **Balanced** (recommended): discipline rules on, bash cap 80 lines, sonnet default.
-- **Aggressive**: strict caps (40 lines), haiku-first subagents, `effort: minimal` stamped directly into `/check-context`, `/verify-setup`, `/sync-docs`, `/session-retro` frontmatter.
+- **Aggressive**: strict caps (40 lines), haiku-first subagents, `effort: low` stamped directly into `/check-context`, `/verify-setup`, `/sync-docs`, `/session-retro` frontmatter.
 - **Relaxed**: most rules off — correctness over cost.
 
 Individual toggles can be overridden after picking a preset. Personas (the v2.x replacement) bundle these defaults together with module / form-value picks; see [Personas](#personas).

@@ -1363,7 +1363,7 @@ FORM_SCHEMA = [
             {"key": "eff_haiku_first",
              "label": "Haiku-first for read-only subagents", "type": "checkbox", "default": True},
             {"key": "eff_effort_minimal",
-             "label": "Set effort: minimal on simple skills",
+             "label": "Set effort: low on simple skills",
              "type": "checkbox", "default": True},
             {"key": "eff_desc_budget",
              "label": "Add description-budget note (< 500 words total)",
