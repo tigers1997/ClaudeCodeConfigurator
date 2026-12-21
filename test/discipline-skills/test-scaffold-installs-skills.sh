@@ -34,23 +34,34 @@ jq -e '.hooks.SessionStart[] | .hooks[] | select(.command | contains("sessionsta
     || { echo "FAIL: bootstrap hook not registered in settings.json"; exit 1; }
 
 # Supporting prompt files for skills that have them
-[ -f "$tmp/.claude/skills/brainstorming/spec-document-reviewer-prompt.md" ] \
-    || { echo "FAIL: missing brainstorming/spec-document-reviewer-prompt.md"; exit 1; }
-[ -f "$tmp/.claude/skills/writing-plans/plan-document-reviewer-prompt.md" ] \
-    || { echo "FAIL: missing writing-plans/plan-document-reviewer-prompt.md"; exit 1; }
+[ -f "$tmp/.claude/skills/brainstorming/builder-check-prompt.md" ] \
+    || { echo "FAIL: missing brainstorming/builder-check-prompt.md"; exit 1; }
 for sub in implementer-prompt.md task-reviewer-prompt.md re-review-prompt.md; do
     [ -f "$tmp/.claude/skills/subagent-driven-development/$sub" ] \
         || { echo "FAIL: missing subagent-driven-development/$sub"; exit 1; }
 done
 
+# v7.0.1 moved SDD's later sections into references/, read from disk at the
+# step that needs them, so SKILL.md stays under the compaction cut-off.
+for ref in batching branch-guard cannot-verify final-review fix-loop handling-reports preflight resuming; do
+    [ -f "$tmp/.claude/skills/subagent-driven-development/references/$ref.md" ] \
+        || { echo "FAIL: missing subagent-driven-development/references/$ref.md"; exit 1; }
+done
+
 # v6.0.0 added bash scripts (no .sh extension) used by SDD's file-handoff flow;
-# v6.0.3 added sdd-workspace (the shared workspace resolver both call).
+# v6.0.3 added sdd-workspace, v7.0.2 sdd-repo, and v6.4.1 executing-plans'
+# task-start / task-done (which call SDD's scripts by relative path).
 # All must ship executable so the controller can invoke them directly.
-for script in review-package task-brief sdd-workspace; do
-    [ -f "$tmp/.claude/skills/subagent-driven-development/scripts/$script" ] \
-        || { echo "FAIL: missing subagent-driven-development/scripts/$script"; exit 1; }
-    [ -x "$tmp/.claude/skills/subagent-driven-development/scripts/$script" ] \
-        || { echo "FAIL: scripts/$script not executable"; exit 1; }
+for script in subagent-driven-development/scripts/review-package \
+              subagent-driven-development/scripts/task-brief \
+              subagent-driven-development/scripts/sdd-workspace \
+              subagent-driven-development/scripts/sdd-repo \
+              executing-plans/scripts/task-start \
+              executing-plans/scripts/task-done; do
+    [ -f "$tmp/.claude/skills/$script" ] \
+        || { echo "FAIL: missing $script"; exit 1; }
+    [ -x "$tmp/.claude/skills/$script" ] \
+        || { echo "FAIL: $script not executable"; exit 1; }
 done
 
 echo "PASS: scaffold installs all skills, hook, LICENSE, and settings registration"

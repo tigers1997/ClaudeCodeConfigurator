@@ -33,8 +33,8 @@ This project ships seven skills for the major moves in a software task. They are
 **The seven skills:**
 - **brainstorming** — design before code (for creating features, building components, modifying behavior)
 - **writing-plans** — break a design into a multi-step implementation plan
-- **executing-plans** — run a plan with review checkpoints (single-session)
-- **subagent-driven-development** — execute a plan via fresh subagents + two-stage review (preferred when subagents are available)
+- **executing-plans** — run a plan yourself in this session, one whole-branch review at the end (cheaper; when inline was chosen or no subagents)
+- **subagent-driven-development** — execute a plan via a fresh implementer subagent + a review per task (preferred when subagents are available)
 - **using-git-worktrees** — isolate parallel work in a worktree before implementation
 - **verification-before-completion** — run checks and confirm output before claiming success
 - **finishing-a-development-branch** — present merge / PR / cleanup options after implementation

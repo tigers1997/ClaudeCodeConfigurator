@@ -128,6 +128,13 @@ jobs:
             bash "$t"
           done
 
+      - name: Discipline-skills fixture tests
+        run: |
+          set -e
+          for t in test/discipline-skills/test-*.sh; do
+            bash "$t"
+          done
+
       - name: Efficiency-placeholder fixture tests
         run: |
           set -e

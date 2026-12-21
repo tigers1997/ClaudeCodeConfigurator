@@ -152,25 +152,35 @@ Writes .mcp.json with only the MCP servers you enabled.
 
 ## `discipline-skills`
 
-Seven discipline skills forked from the MIT-licensed obra/superpowers v6.3.0 plugin: brainstorming, writing-plans, executing-plans, verification-before-completion, using-git-worktrees, subagent-driven-development, finishing-a-development-branch.
+Seven discipline skills forked from the MIT-licensed obra/superpowers v7.1.0 plugin: brainstorming, writing-plans, executing-plans, verification-before-completion, using-git-worktrees, subagent-driven-development, finishing-a-development-branch.
 
 | Template | Installs to |
 |---|---|
 | `discipline-skills/LICENSE` | `.claude/skills/_LICENSE-discipline-skills.md` |
 | `discipline-skills/brainstorming/SKILL.md` | `.claude/skills/brainstorming/SKILL.md` |
-| `discipline-skills/brainstorming/spec-document-reviewer-prompt.md` | `.claude/skills/brainstorming/spec-document-reviewer-prompt.md` |
+| `discipline-skills/brainstorming/builder-check-prompt.md` | `.claude/skills/brainstorming/builder-check-prompt.md` |
 | `discipline-skills/writing-plans/SKILL.md` | `.claude/skills/writing-plans/SKILL.md` |
-| `discipline-skills/writing-plans/plan-document-reviewer-prompt.md` | `.claude/skills/writing-plans/plan-document-reviewer-prompt.md` |
 | `discipline-skills/executing-plans/SKILL.md` | `.claude/skills/executing-plans/SKILL.md` |
+| `discipline-skills/executing-plans/scripts/task-start` | `.claude/skills/executing-plans/scripts/task-start` |
+| `discipline-skills/executing-plans/scripts/task-done` | `.claude/skills/executing-plans/scripts/task-done` |
 | `discipline-skills/verification-before-completion/SKILL.md` | `.claude/skills/verification-before-completion/SKILL.md` |
 | `discipline-skills/using-git-worktrees/SKILL.md` | `.claude/skills/using-git-worktrees/SKILL.md` |
 | `discipline-skills/subagent-driven-development/SKILL.md` | `.claude/skills/subagent-driven-development/SKILL.md` |
 | `discipline-skills/subagent-driven-development/implementer-prompt.md` | `.claude/skills/subagent-driven-development/implementer-prompt.md` |
 | `discipline-skills/subagent-driven-development/task-reviewer-prompt.md` | `.claude/skills/subagent-driven-development/task-reviewer-prompt.md` |
 | `discipline-skills/subagent-driven-development/re-review-prompt.md` | `.claude/skills/subagent-driven-development/re-review-prompt.md` |
+| `discipline-skills/subagent-driven-development/references/batching.md` | `.claude/skills/subagent-driven-development/references/batching.md` |
+| `discipline-skills/subagent-driven-development/references/branch-guard.md` | `.claude/skills/subagent-driven-development/references/branch-guard.md` |
+| `discipline-skills/subagent-driven-development/references/cannot-verify.md` | `.claude/skills/subagent-driven-development/references/cannot-verify.md` |
+| `discipline-skills/subagent-driven-development/references/final-review.md` | `.claude/skills/subagent-driven-development/references/final-review.md` |
+| `discipline-skills/subagent-driven-development/references/fix-loop.md` | `.claude/skills/subagent-driven-development/references/fix-loop.md` |
+| `discipline-skills/subagent-driven-development/references/handling-reports.md` | `.claude/skills/subagent-driven-development/references/handling-reports.md` |
+| `discipline-skills/subagent-driven-development/references/preflight.md` | `.claude/skills/subagent-driven-development/references/preflight.md` |
+| `discipline-skills/subagent-driven-development/references/resuming.md` | `.claude/skills/subagent-driven-development/references/resuming.md` |
 | `discipline-skills/subagent-driven-development/scripts/review-package` | `.claude/skills/subagent-driven-development/scripts/review-package` |
 | `discipline-skills/subagent-driven-development/scripts/task-brief` | `.claude/skills/subagent-driven-development/scripts/task-brief` |
 | `discipline-skills/subagent-driven-development/scripts/sdd-workspace` | `.claude/skills/subagent-driven-development/scripts/sdd-workspace` |
+| `discipline-skills/subagent-driven-development/scripts/sdd-repo` | `.claude/skills/subagent-driven-development/scripts/sdd-repo` |
 | `discipline-skills/finishing-a-development-branch/SKILL.md` | `.claude/skills/finishing-a-development-branch/SKILL.md` |
 | `discipline-skills/hooks/sessionstart-discipline.sh` | `.claude/hooks/sessionstart-discipline.sh` |
 
