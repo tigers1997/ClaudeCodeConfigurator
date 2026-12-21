@@ -918,6 +918,32 @@ def find_reserved_skill_names() -> list:
     return found
 
 
+def find_mixed_wildcard_rules() -> list:
+    """Permission rules in shipped settings templates that put a `*` before a
+    trailing `:*`, such as `Bash(az * delete:*)`. Claude Code reads `:*` as
+    the legacy prefix form, matches the rest literally, and warns the rule
+    will likely never match; a deny rule written that way let
+    `az group delete` run. Returns (source, rule) tuples."""
+    import re
+    mixed = re.compile(r"^\w+\(.*\*.*:\*\)$")
+    found = []
+    for f in sorted(TEMPLATE_DIR.rglob("*.json")):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            continue  # reported by the JSON walk in run_check
+        perms = data.get("permissions") if isinstance(data, dict) else None
+        if not isinstance(perms, dict):
+            continue
+        for rules in perms.values():
+            if not isinstance(rules, list):
+                continue
+            for rule in rules:
+                if isinstance(rule, str) and mixed.match(rule):
+                    found.append((f"templates/{f.relative_to(TEMPLATE_DIR).as_posix()}", rule))
+    return found
+
+
 def _frontmatter_block(text: str) -> str:
     """Return the YAML frontmatter block between the first two '---' lines, or ''."""
     lines = text.splitlines()
@@ -1509,6 +1535,10 @@ def run_check() -> int:
         err(source, f"skill name {name!r} is a Claude Code built-in command or "
                     "bundled skill (RESERVED_SKILL_NAMES) — a project skill of that "
                     "name shadows it, as /review did; rename the skill")
+    for source, rule in find_mixed_wildcard_rules():
+        err(source, f"permission rule {rule!r} mixes `*` with a trailing `:*`, which "
+                    "Claude Code matches as a literal prefix — write it as "
+                    f"{rule[:-3] + '*)'!r}")
 
     # --- 4d. agents-md: the two templates track core/CLAUDE.md and stay in
     # budget. They are a hand-kept split of that file, so without this a section

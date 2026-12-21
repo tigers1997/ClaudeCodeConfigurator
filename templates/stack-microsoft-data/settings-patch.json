@@ -19,7 +19,7 @@
       "Bash(pac admin reset:*)",
       "Bash(pac auth token:*)",
       "Bash(fab rm:*)",
-      "Bash(az * delete:*)"
+      "Bash(az * delete*)"
     ]
   }
 }
