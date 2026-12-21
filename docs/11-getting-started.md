@@ -8,7 +8,7 @@ Two flows, depending on whether you're starting from scratch or retrofitting an 
 
 The scaffold pins the session shape a repository *can* pin: Manual starting mode, fork mode off, task tools on (the safety module's discipline profile — [`05-safety-permissions.md`](05-safety-permissions.md)). Three things only a machine-level file can hold, and they apply to every project you open on that machine:
 
-- **Updates.** A native install replaces Claude Code in the background, so a session can move off the version the templates are designed for (2.1.310) without telling you. The old `autoUpdates` key is gone from the settings reference and did not stop the native updater on the maintainer's machine; `DISABLE_AUTOUPDATER` is the documented switch.
+- **Updates.** A native install replaces Claude Code in the background, so a session can move off the version the templates are designed for (2.1.354) without telling you. The old `autoUpdates` key is gone from the settings reference and did not stop the native updater on the maintainer's machine; `DISABLE_AUTOUPDATER` is the documented switch.
 - **Auto mode.** The project file pins the *starting* mode, but Shift+Tab still reaches auto mode, and in plan mode the auto-mode classifier approves shell commands without a prompt.
 - **VS Code.** The extension bundles its own copy of Claude Code (its version number *is* the bundled Claude Code version) and picks its starting mode from its own setting. It reads neither from the project.
 
@@ -18,7 +18,7 @@ Add this to `~/.claude/settings.json` (`%USERPROFILE%\.claude\settings.json` on 
 {
   "env": { "DISABLE_AUTOUPDATER": "1" },
   "autoUpdatesChannel": "stable",
-  "minimumVersion": "2.1.310",
+  "minimumVersion": "2.1.354",
   "disableAutoMode": "disable",
   "useAutoModeDuringPlan": false,
   "permissions": { "defaultMode": "default" }
@@ -26,7 +26,7 @@ Add this to `~/.claude/settings.json` (`%USERPROFILE%\.claude\settings.json` on 
 ```
 
 - `DISABLE_AUTOUPDATER` stops the background updater. `claude update` still works, so you decide when the version moves. It also pauses plugin auto-updates unless `FORCE_AUTOUPDATE_PLUGINS=1`. To block manual updates too, use `DISABLE_UPDATES` instead — the safety module's `lockdown` flag writes that into the project for air-gapped setups.
-- `autoUpdatesChannel` and `minimumVersion` only matter if an update does run: it stays off the bleeding edge and never goes below the designed-for version. `minimumVersion` is a floor, not a ceiling.
+- `autoUpdatesChannel` and `minimumVersion` only matter if an update does run: it stays off the bleeding edge and never goes below the designed-for version. `minimumVersion` is a floor, not a ceiling. On 2026-12-21 the `stable` channel was at 2.1.352, below the designed-for 2.1.354; until it moves, `claude install 2.1.354` installs that build.
 - `disableAutoMode` removes auto mode from the Shift+Tab cycle; a session that would otherwise start in auto mode starts in Manual instead. It is honored from any file, so a project can carry it too (`discipline_strict`), but user scope covers every project on the machine.
 - `useAutoModeDuringPlan: false` makes plan mode prompt for shell commands instead of letting the classifier approve them. User, local or managed scope only — a repository cannot set it for you.
 - `permissions.defaultMode: "default"` is the baseline for projects that were never scaffolded. Project files can still pick `acceptEdits` or `plan`.
@@ -35,7 +35,7 @@ Then:
 
 1. Start a new session and run `claude doctor`. The auto-updates line must read `disabled (set by env: DISABLE_AUTOUPDATER)`. The updater and the mode cycle are set up at session start, so an edit never reaches the session you made it in.
 2. If you use the VS Code extension, turn off automatic updates for it in the Extensions view (pinning the CLI alone does not pin the bundled copy) and set `claudeCode.initialPermissionMode` to `default` in VS Code **user** settings — the extension ignores workspace values.
-3. Optional hard ceiling. Claude Code refuses to start above a version only through managed settings, which you can create yourself on a machine you administer: `{ "requiredMaximumVersion": "2.1.310" }` in `/Library/Application Support/ClaudeCode/managed-settings.json` (macOS), `/etc/claude-code/managed-settings.json` (Linux and WSL) or `C:\Program Files\ClaudeCode\managed-settings.json` (Windows). A version slip then fails loudly instead of drifting silently.
+3. Optional hard ceiling. Claude Code refuses to start above a version only through managed settings, which you can create yourself on a machine you administer: `{ "requiredMaximumVersion": "2.1.354" }` in `/Library/Application Support/ClaudeCode/managed-settings.json` (macOS), `/etc/claude-code/managed-settings.json` (Linux and WSL) or `C:\Program Files\ClaudeCode\managed-settings.json` (Windows). A version slip then fails loudly instead of drifting silently.
 
 `/verify-setup` check 17 reads `~/.claude/settings.json` and names whichever of the three locks is missing.
 

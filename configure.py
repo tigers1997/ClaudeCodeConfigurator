@@ -862,7 +862,7 @@ def check_claude_code_version(hook_shell: str = "bash") -> list:
     elif found > max_v:
         out.append(
             f"installed Claude Code is {found_str}, newer than the version the "
-            f"templates are designed for ({designed}, frozen 2026-10-26). Newer "
+            f"templates are designed for ({designed}). Newer "
             f"releases are expected to work; the project no longer tracks Claude "
             f"Code release by release. If something misbehaves, file an issue "
             f"naming your version."

@@ -543,8 +543,9 @@ AGENTS_MD_SPLIT_HEADINGS = frozenset({
 
 
 # ---- Claude Code compatibility range ----
-# Declared templates-vs-CC version envelope. FROZEN on 2026-10-26 at 2.1.310 —
-# see the last paragraph of the comment block below for the policy. The upper
+# Declared templates-vs-CC version envelope. Frozen on 2026-10-26 at 2.1.310,
+# moved once since to 2.1.354 (2026-12-21) for the 5.6 models — see the last
+# two paragraphs of the comment block below for the policy. The upper
 # bound moves only when a template change needs a newer feature or a user
 # reports breakage, never because a release shipped.
 #
@@ -562,9 +563,10 @@ AGENTS_MD_SPLIT_HEADINGS = frozenset({
 #                prints one informational line above it.
 CLAUDE_CODE_COMPAT = {
     "min_version": "2.1.304",   # skills re-sent after compaction (2.1.304)
-    "tested_up_to": "2.1.310",  # designed-for version, frozen 2026-10-26
-                                # (released 2026-10-23). The paragraph at the
-                                # END of this block is the freeze record; the
+    "tested_up_to": "2.1.354",  # designed-for version since 2026-12-21
+                                # (released 2026-12-21). The two paragraphs at
+                                # the END of this block are the freeze record
+                                # and the one bump since; the
                                 # history before it is kept as-is, oldest first:
                                 # 2.1.150 bump - SchemaStore PR #5706 merged 2026-05-23 (sync to
                                 # v2.1.143), unblocking nine settings.json keys for
@@ -884,29 +886,47 @@ CLAUDE_CODE_COMPAT = {
                                 # a template change that needs a newer feature
                                 # or a reported breakage, and bump
                                 # KNOWN_HOOK_EVENTS / RESERVED_SKILL_NAMES with it.
+                                # BUMP (2026-12-21): tested_up_to 2.1.310 ->
+                                # 2.1.354, the build that adds Opus 5.6 and
+                                # Sonnet 5.6 (`opus` / `sonnet` resolve to them
+                                # on most plans; effort starts at medium and a
+                                # level saved for 5.5 does not carry), which the
+                                # docs and agent notes now describe. Not a
+                                # survey: the 2.1.311-2.1.354 changelog was
+                                # searched for hook events, built-in command
+                                # names and settings-scope changes the templates
+                                # touch. Added: hook events Interrupt (2.1.335)
+                                # and PreSkillShellCommand (2.1.332); commands
+                                # /access (2.1.335) and /eval-builder (2.1.347).
+                                # A 2.1.354 session given a settings file that
+                                # wires every KNOWN_HOOK_EVENTS entry started
+                                # with no "Unknown hook event" warning.
+                                # min_version stays 2.1.304.
 }
 
 
 # ---- breakage watch (what replaced the per-release survey at the freeze) ----
 # Hook events the shipped settings patches may wire. The settings schema's
-# `hooks` vocabulary at the 2.1.220 SchemaStore sync, plus the two events the
-# hooks reference documents since (PreModelSwitch / PostModelSwitch, 2.1.251;
-# SchemaStore PR #6502). `--check` fails when a patch wires anything else, so a
-# renamed or withdrawn event is caught at template time, not in a user's
-# project where a hook on an unknown event is silently never fired.
+# `hooks` vocabulary at the 2.1.220 SchemaStore sync, plus the events the hooks
+# reference documents since (PreModelSwitch / PostModelSwitch, 2.1.251,
+# SchemaStore PR #6502; PreSkillShellCommand, 2.1.332; Interrupt, 2.1.335).
+# `--check` fails when a patch wires anything else, so a renamed or withdrawn
+# event is caught at template time, not in a user's project where a hook on
+# an unknown event is silently never fired.
 KNOWN_HOOK_EVENTS = frozenset({
     "ConfigChange", "CwdChanged", "DirectoryAdded", "Elicitation",
     "ElicitationResult", "FileChanged", "InstructionsLoaded", "MessageDisplay",
-    "Notification", "PermissionDenied", "PermissionRequest", "PostCompact",
+    "Interrupt", "Notification", "PermissionDenied", "PermissionRequest", "PostCompact",
     "PostModelSwitch", "PostToolBatch", "PostToolUse", "PostToolUseFailure",
-    "PreCompact", "PreModelSwitch", "PreToolUse", "SessionEnd", "SessionStart",
+    "PreCompact", "PreModelSwitch", "PreSkillShellCommand", "PreToolUse", "SessionEnd", "SessionStart",
     "Setup", "Stop", "StopFailure", "SubagentStart", "SubagentStop",
     "TaskCompleted", "TaskCreated", "TeammateIdle", "UserPromptExpansion",
     "UserPromptSubmit", "WorktreeCreate", "WorktreeRemove",
 })
 
 # Names of Claude Code's built-in slash commands and bundled skills as of
-# 2.1.310 (code.claude.com/docs/en/commands, read 2026-10-26). A project skill
+# 2.1.310 (code.claude.com/docs/en/commands, read 2026-10-26), plus `access`
+# (2.1.335) and `eval-builder` (2.1.347) from the changelog up to 2.1.354. A project skill
 # with one of these names shadows the built-in — the lesson of `/review`
 # (PR #94): every scaffolded project hid the multi-agent `/code-review` behind
 # a single-pass skill for a month. `--check` fails when a shipped SKILL.md
@@ -914,13 +934,13 @@ KNOWN_HOOK_EVENTS = frozenset({
 # the plan-mode shortcut, not a bundled skill, and plan mode stays reachable
 # with Shift+Tab (README, "commands" row).
 RESERVED_SKILL_NAMES = frozenset({
-    "add-dir", "advisor", "agents", "artifact-capabilities",
+    "access", "add-dir", "advisor", "agents", "artifact-capabilities",
     "artifact-diagramming", "artifacts", "auto-mode-setup", "autocompact",
     "autofix-pr", "background", "batch", "branch", "btw", "bug", "cd", "chrome",
     "claude-api", "claude-in-chrome", "clear", "code-review", "color",
     "compact", "config", "context", "copy", "cost", "dataviz", "debug",
     "deep-research", "design", "design-login", "design-sync", "desktop", "diff",
-    "doctor", "effort", "exit", "export", "fast", "feedback",
+    "doctor", "effort", "eval-builder", "exit", "export", "fast", "feedback",
     "fewer-permission-prompts", "focus", "fork", "goal", "heapdump", "help",
     "hooks", "ide", "import", "init", "insights", "install-github-app",
     "install-slack-app", "keybindings", "list-agents", "login", "logout",
