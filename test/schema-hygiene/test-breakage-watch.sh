@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The breakage watch that replaced the per-release Claude Code survey at the
-# 2.1.310 freeze: (1) every hook event a shipped patch wires is one Claude Code
-# knows, (2) no shipped skill takes a built-in command or bundled skill name,
+# 2.1.310 freeze (designed-for version 2.1.354 since 2026-12-21): (1) every
+# hook event a shipped patch wires is one Claude Code knows, (2) no shipped skill takes a built-in command or bundled skill name,
 # (3) the version preflight says the right thing below the minimum, above the
 # designed-for version, and for the PowerShell variants' own floor.
 set -euo pipefail
@@ -17,9 +17,11 @@ from config_schema import (KNOWN_HOOK_EVENTS, RESERVED_SKILL_NAMES,
 # (1) + (2): the shipped templates are clean, and the lists are sane.
 assert find_unknown_hook_events() == [], find_unknown_hook_events()
 assert find_reserved_skill_names() == [], find_reserved_skill_names()
-for ev in ("PreToolUse", "PostToolUse", "Stop", "SessionStart", "PreCompact"):
+for ev in ("PreToolUse", "PostToolUse", "Stop", "SessionStart", "PreCompact",
+           "Interrupt", "PreSkillShellCommand"):
     assert ev in KNOWN_HOOK_EVENTS, ev
-for name in ("review", "verify", "code-review", "plan", "run", "batch"):
+for name in ("review", "verify", "code-review", "plan", "run", "batch", "access",
+             "eval-builder"):
     assert name in RESERVED_SKILL_NAMES, name
 assert "plan" in RESERVED_SKILL_NAME_EXCEPTIONS
 for name in ("review-branch", "commit", "ship", "verify-setup", "freeze"):
@@ -62,7 +64,7 @@ try:
     subprocess.run = fake(CLAUDE_CODE_COMPAT["tested_up_to"])
     assert check_claude_code_version() == [], check_claude_code_version()
     assert check_claude_code_version("powershell") == []
-    subprocess.run = fake("2.1.350")
+    subprocess.run = fake("2.1.400")
     w = check_claude_code_version()
     assert len(w) == 1 and "designed for" in w[0] and "expected to work" in w[0], w
     subprocess.run = fake("2.1.306")

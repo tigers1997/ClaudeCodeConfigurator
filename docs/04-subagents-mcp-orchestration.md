@@ -72,7 +72,7 @@ For sustained parallelism that exceeds context, use **agent teams** (separate se
 
 ### Built-in subagents you get for free
 
-- `Explore` (read-only) — fast codebase exploration. Since CC 2.1.198 it inherits the session model (capped at Opus) instead of always running on Haiku; define a project agent named `Explore` with `model: haiku` to pin it cheap.
+- `Explore` (read-only) — fast codebase exploration. Since CC 2.1.198 it inherits the session model (capped at Opus) instead of always running on Haiku; define a project agent named `Explore` with `model: haiku` to pin it cheap. On a self-hosted runner without workspace trust, CC 2.1.349+ ignores a repository agent named like a built-in one, `Explore` included, so that override does nothing there.
 - `Plan` (inherits, read-only) — structured planning.
 - `general-purpose` — default catch-all.
 - `statusline-setup`.
