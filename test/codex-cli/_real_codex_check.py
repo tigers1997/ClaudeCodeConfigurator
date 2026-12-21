@@ -4,7 +4,7 @@
 usage: _real_codex_check.py PATH-TO-CODEX
 
 Renders the module's own docs and script with configure.py and feeds them to the real binary. No
-credentials and a throwaway HOME per case. Each case starts Codex, reads only what it prints first
+credentials (a placeholder CODEX_API_KEY, see run()) and a throwaway HOME per case. Each case starts Codex, reads only what it prints first
 (a config error, or the session header), then stops it, so a missing network or a 401 from the API
 changes nothing. Where a case pins today's behaviour of Codex rather than a promise, the failure
 message says what to revisit.
@@ -38,7 +38,11 @@ def fail(case, message, text=""):
 def run(args, home, cwd, until=(), deadline=40, stdin=subprocess.DEVNULL, grace=1.0):
     """Start args, collect its output until a pattern in `until` matches (then `grace` more seconds), the
     process exits or `deadline` passes, then kill its whole process group. Returns the text."""
-    env = {"HOME": home, "PATH": os.environ["PATH"], "TERM": "dumb"}
+    # Codex 0.179 stops with "Not logged in" before the session header when no key is set, so
+    # every case passes a placeholder that is not a credential: Codex prints the header, then
+    # the API answers 401, which no case reads.
+    env = {"HOME": home, "PATH": os.environ["PATH"], "TERM": "dumb",
+           "CODEX_API_KEY": "placeholder-not-a-key"}
     proc = subprocess.Popen(args, cwd=cwd, env=env, stdin=stdin, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, start_new_session=True)
     lines = queue.Queue()
