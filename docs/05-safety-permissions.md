@@ -36,7 +36,7 @@ In `.claude/settings.json`:
   "permissions": {
     "allow": ["Read", "Grep", "Bash(git status)", "Bash(npm test:*)"],
     "ask":   ["Bash(git push:*)", "Bash(rm:*)"],
-    "deny":  ["Edit(.env)", "Bash(sudo:*)", "Bash(curl * | sh*)"]
+    "deny":  ["Edit(.env)", "Bash(sudo:*)", "Bash(curl * | sh)"]
   }
 }
 ```

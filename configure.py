@@ -919,15 +919,18 @@ def find_reserved_skill_names() -> list:
 
 
 def find_mixed_wildcard_rules() -> list:
-    """Permission rules in shipped settings templates that put a `*` before a
-    trailing `:*`, such as `Bash(az * delete:*)`. Claude Code reads `:*` as
-    the legacy prefix form, matches the rest literally, and warns the rule
-    will likely never match; a deny rule written that way let
-    `az group delete` run. Returns (source, rule) tuples."""
+    """Bash and PowerShell permission rules in shipped settings templates
+    (including `*.json.example`) that put a `*` before a trailing `:*`, such
+    as `Bash(az * delete:*)`. Claude Code reads `:*` as the legacy prefix
+    form, matches the rest literally, and warns the rule will likely never
+    match; a deny rule written that way let `az group delete` run. File rules
+    are left alone: in a path glob such as `Read(./cache/*/sha256:*)` the
+    colon is literal. Returns (source, rule) tuples."""
     import re
-    mixed = re.compile(r"^\w+\(.*\*.*:\*\)$")
+    mixed = re.compile(r"^(Bash|PowerShell)\(.*\*.*:\*\)$")
     found = []
-    for f in sorted(TEMPLATE_DIR.rglob("*.json")):
+    files = sorted(set(TEMPLATE_DIR.rglob("*.json")) | set(TEMPLATE_DIR.rglob("*.json.example")))
+    for f in files:
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
@@ -1537,8 +1540,10 @@ def run_check() -> int:
                     "name shadows it, as /review did; rename the skill")
     for source, rule in find_mixed_wildcard_rules():
         err(source, f"permission rule {rule!r} mixes `*` with a trailing `:*`, which "
-                    "Claude Code matches as a literal prefix — write it as "
-                    f"{rule[:-3] + '*)'!r}")
+                    "Claude Code matches as a literal prefix — write it as the pair "
+                    f"{rule[:-3] + ')'!r} and {rule[:-3] + ' *)'!r} (a bare `*` "
+                    "after the last word would also match longer words, e.g. "
+                    "`sh*` matches `sha256sum`)")
 
     # --- 4d. agents-md: the two templates track core/CLAUDE.md and stay in
     # budget. They are a hand-kept split of that file, so without this a section

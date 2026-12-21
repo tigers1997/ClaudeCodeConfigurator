@@ -80,7 +80,7 @@ assert not live, f"a live-tenant command is pre-approved: {live}"
 for rule in ("Bash(pac:*)", "Bash(dotnet tool run pac:*)", "Bash(fab:*)", "Bash(az:*)", "Edit(**/.platform)"):
     assert rule in ask, f"{rule} should ask"
 for rule in ("Bash(pac solution delete:*)", "Bash(pac admin delete:*)", "Bash(pac admin reset:*)",
-             "Bash(pac auth token:*)", "Bash(fab rm:*)", "Bash(az * delete*)"):
+             "Bash(pac auth token:*)", "Bash(fab rm:*)", "Bash(az * delete *)"):
     assert rule in deny, f"{rule} should be denied"
 PY
 
