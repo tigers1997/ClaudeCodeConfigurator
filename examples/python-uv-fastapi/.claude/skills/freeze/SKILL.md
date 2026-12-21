@@ -1,6 +1,7 @@
 ---
 name: freeze
 description: Pause work — block all Write/Edit/NotebookEdit until /unfreeze. Sets a marker file the microbit-enforcer hook checks.
+disable-model-invocation: true
 ---
 
 # /freeze

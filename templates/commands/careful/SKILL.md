@@ -1,6 +1,7 @@
 ---
 name: careful
 description: Heightened-caution mode for paths — Claude asks for explicit "yes proceed" before each Write/Edit on matching paths.
+disable-model-invocation: true
 ---
 
 # /careful

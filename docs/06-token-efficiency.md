@@ -55,7 +55,7 @@ Common causes:
 
 - **Over-general MCP config.** A broad server costs little while its tools stay deferred, but it still adds a process, an auth prompt, and more ways for the model to pick the wrong tool — and it burns tokens every session if you set `alwaysLoad: true`.
 - **Fat CLAUDE.md.** Every subdirectory loads its nested CLAUDE.md too when Claude reads files there. If every subdir has a 300-line CLAUDE.md, you're spending hugely.
-- **Eager skills with `disable-model-invocation: false`.** Claude scans skill descriptions at every turn to decide whether to invoke. Many skills with long descriptions = real token cost.
+- **Eager skills with `disable-model-invocation: false`.** Claude scans skill descriptions at every turn to decide whether to invoke. Many skills with long descriptions = real token cost. The shipped commands that only you run — `/retrofit`, `/verify-setup`, `/freeze`, `/unfreeze`, `/guard`, `/careful`, `/sync-docs`, `/check-context`, `/session-retro` — set `disable-model-invocation: true`: you still type them, Claude no longer sees their descriptions or runs them itself (so it cannot lift a `/freeze` with `/unfreeze`), and the fullest scaffold's skill listing drops from 610 to 386 description words. `test/efficiency-placeholder/test-context-budget.sh` holds that listing, CLAUDE.md's length and the agent descriptions to a budget.
 - **Auto-memory gone wild.** `/memory` shows what's been saved. If MEMORY.md has years of stale notes, prune it or disable auto-memory.
 
 ## How to measure

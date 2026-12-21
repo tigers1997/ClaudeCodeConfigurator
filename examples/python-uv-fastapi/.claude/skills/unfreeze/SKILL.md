@@ -1,6 +1,7 @@
 ---
 name: unfreeze
 description: Resume work after /freeze — removes the .claude/.frozen marker; Write/Edit/NotebookEdit calls allowed again.
+disable-model-invocation: true
 ---
 
 # /unfreeze
