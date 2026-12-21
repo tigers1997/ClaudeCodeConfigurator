@@ -1372,9 +1372,10 @@ FORM_SCHEMA = [
              "type": "select", "options": ["40", "80", "150", "300", "disabled"], "default": "80",
              "help": "Only active if token-efficiency-pro module is selected."},
             {"key": "default_model", "label": "Default model", "type": "select",
-             "options": ["fable", "sonnet", "haiku", "opus"], "default": "fable",
-             "help": "fable = Claude Fable 5, needs Claude Code 2.1.170+; pick "
-                     "sonnet for older CC or tighter cost postures."},
+             "options": ["opus", "fable", "sonnet", "haiku"], "default": "opus",
+             "help": "opus = Claude Opus ($4 / $20 per Mtok), the default. fable = "
+                     "Claude Fable, the most capable and 2.5x the price ($10 / $50), "
+                     "needs Claude Code 2.1.170+. sonnet = tighter cost postures."},
         ],
     },
     {
