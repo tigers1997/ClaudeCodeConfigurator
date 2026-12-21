@@ -24,8 +24,10 @@ import json, os, sys, time
 
 log_dir, max_lines = sys.argv[1], int(sys.argv[2])
 
+# Bytes, not sys.stdin: the payload is UTF-8, and text-mode stdin decodes
+# with the locale (CP1252 on many Windows hosts).
 try:
-    data = json.load(sys.stdin)
+    data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
 except Exception:
     sys.exit(0)
 
@@ -43,26 +45,38 @@ if len(out_lines) + len(err_lines) <= max_lines:
 os.makedirs(log_dir, exist_ok=True)
 ts = time.strftime("%Y%m%d-%H%M%S")
 log_file = os.path.join(log_dir, f"bash-{ts}-{os.getpid()}.log")
-with open(log_file, "w") as f:
+with open(log_file, "w", encoding="utf-8") as f:
     f.write("=== STDOUT ===\n")
     f.write(stdout)
     f.write("\n=== STDERR ===\n")
     f.write(stderr)
 
-keep = max(max_lines // 2, 2)
+# One budget for both streams, markers included. A stream that fits in half
+# stays whole and the other gets the rest; otherwise they split it evenly.
+budget = max(max_lines - 2, 4)
+if len(err_lines) <= budget // 2:
+    err_keep = len(err_lines)
+    out_keep = budget - err_keep
+elif len(out_lines) <= budget // 2:
+    out_keep = len(out_lines)
+    err_keep = budget - out_keep
+else:
+    out_keep = budget // 2
+    err_keep = budget - out_keep
 
-def trunc(lines, label):
-    if len(lines) <= keep:
-        return "\n".join(lines)
+def trunc(lines, keep, label):
     head = keep // 2
     tail = keep - head
     omitted = len(lines) - keep
     marker = f"... [truncated {omitted} {label} lines; full log: {log_file}]"
-    return "\n".join(lines[:head] + [marker] + lines[-tail:])
+    return "\n".join(lines[:head] + [marker] + (lines[-tail:] if tail else []))
 
+# Only a stream that is cut gets rewritten; the other keeps its exact string.
 updated = dict(tr)
-updated["stdout"] = trunc(out_lines, "stdout")
-updated["stderr"] = trunc(err_lines, "stderr")
+if len(out_lines) > out_keep:
+    updated["stdout"] = trunc(out_lines, out_keep, "stdout")
+if len(err_lines) > err_keep:
+    updated["stderr"] = trunc(err_lines, err_keep, "stderr")
 
 print(json.dumps({"hookSpecificOutput": {
     "hookEventName": "PostToolUse",

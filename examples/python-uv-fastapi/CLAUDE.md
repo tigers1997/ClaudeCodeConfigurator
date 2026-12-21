@@ -132,7 +132,7 @@ These are *how the human should drive*, not rules Claude enforces. Distilled fro
 - **Narrow bash.** `git diff --stat` before `git diff`; `git log -5` before `git log`; `head`/`tail` when peeking.
 - **Reset rhythm.** Task boundary: `/compact "focus hint"`. Task shift: `/clear`. Past 40% context: start fresh with a pasted summary.
 - **Plan mode is cheap.** Read-only, no tool-output accumulation. First 2-3 turns of any non-trivial task.
-- **Haiku-first for reads.** Send read-only lookups to a haiku subagent (`doc-writer` ships on haiku); `test-runner` runs on sonnet. Keep the session model for edits and design.
+- **Haiku-first for reads.** Send read-only lookups and mechanical work (docs, test runs) to subagents on haiku or sonnet rather than the session model.
 - **Description budget.** Keep skill + subagent descriptions under ~500 words total — they load every turn.
 - **Bash output cap.** Long output truncated past 80 lines; full log goes to `.claude/logs/`. `tail` it if you need the rest.
 

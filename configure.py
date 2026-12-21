@@ -372,7 +372,7 @@ def build_efficiency_rules(v: dict, tier: str = "basic") -> str:
     if v.get("eff_plan_mode"):
         rules.append("- **Plan mode is cheap.** Read-only, no tool-output accumulation. First 2-3 turns of any non-trivial task.")
     if v.get("eff_haiku_first"):
-        rules.append("- **Haiku-first for reads.** Send read-only lookups to a haiku subagent (`doc-writer` ships on haiku); `test-runner` runs on sonnet. Keep the session model for edits and design.")
+        rules.append("- **Haiku-first for reads.** Send read-only lookups and mechanical work (docs, test runs) to subagents on haiku or sonnet rather than the session model.")
     if v.get("eff_desc_budget"):
         rules.append("- **Description budget.** Keep skill + subagent descriptions under ~500 words total \u2014 they load every turn.")
     cap = v.get("eff_bash_max_lines")
