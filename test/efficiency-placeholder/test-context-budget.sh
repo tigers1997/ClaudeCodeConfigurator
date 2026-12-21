@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Context budget of the fullest persona scaffold (small-team): what every turn
+# Context budget of the small-team persona scaffold (the most skills of the
+# personas, without --harness options): what every turn
 # pays before any work starts. docs/06 sets the targets — CLAUDE.md under 200
 # lines, no subagent description over ~50 words — and the skill listing is
 # capped here so it cannot creep up unnoticed. User-run commands carry
 # `disable-model-invocation: true`, which keeps their descriptions out of the
 # model's skill listing (a live run on Claude Code 2.1.310 listed none of them
-# as invocable) and stops Claude running /unfreeze to lift a freeze itself.
+# as invocable) and closes the /unfreeze route to Claude lifting a freeze.
 # Raise a ceiling only together with docs/06 and a CHANGELOG line saying why.
 set -euo pipefail
 
@@ -22,8 +23,23 @@ def frontmatter(p):
     return m.group(1) if m else ""
 
 def words(fm):
-    m = re.search(r"^description:\s*(.*)$", fm, re.M)
-    return len(m.group(1).split()) if m else 0
+    # A plain one-line value, or a block scalar (`>`, `|`, `>-` ...) whose
+    # indented continuation lines are counted too. A missing description fails.
+    lines = fm.splitlines()
+    for i, line in enumerate(lines):
+        m = re.match(r"description:\s*(.*)$", line)
+        if not m:
+            continue
+        value = m.group(1).strip()
+        if re.fullmatch(r"[>|][+-]?", value):
+            body = []
+            for cont in lines[i + 1:]:
+                if cont[:1] not in (" ", "\t") and cont.strip():
+                    break
+                body.append(cont)
+            value = " ".join(body)
+        return len(value.split())
+    raise AssertionError("no description: line in frontmatter")
 
 USER_RUN = {"retrofit", "verify-setup", "freeze", "unfreeze", "guard", "careful",
             "sync-docs", "check-context", "session-retro"}

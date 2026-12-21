@@ -124,7 +124,7 @@ Create your own profile by copying one of the starters and dropping in the serve
 cc-configure installs a SessionStart hook (`.claude/hooks/sessionstart-drift-check.sh`) that compares `.mcp.json` against `.claude/.cc-manifest.json` on every session startup/resume. If MCP servers were added or removed since the last cc-configure run, the hook emits a one-line system reminder pointing to `/verify-setup`:
 
 ```
-cc-configure: MCP drift since last cc-configure run — 2 added (shadcn, next-devtools). Run /verify-setup for tradeoffs.
+cc-configure: MCP drift since last cc-configure run — 2 added (shadcn, next-devtools). The user can type /verify-setup for tradeoffs.
 ```
 
 Run `/verify-setup` for the deep narrative — per-server purpose, session-start cost, supply-chain vetting nudge (via Sonatype MCP tools), profile-split fit, and a plan-of-attack block.
