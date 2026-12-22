@@ -82,6 +82,8 @@ for groups in s["hooks"].values():
     for h in (h for g in groups for h in g["hooks"]):
         stem = h["command"].rsplit("/", 1)[-1][:-3]
         if stem in ps1:
+            script = d / ".claude" / "hooks" / (stem + ".sh")  # that release did not install it
+            script.rename(script.with_suffix(".ps1"))
             h["command"] = ("powershell -NoProfile -ExecutionPolicy Bypass -File "
                             + root + "hooks\\" + stem + '.ps1"; exit $LASTEXITCODE')
         elif h["command"].startswith("rm -f "):
@@ -110,13 +112,16 @@ PY
 # A clone has no saved answers. This run brings the PreToolUse hook of the
 # commands module, but not the two guards of the safety module.
 cp -r "$tmp3/." "$tmp4"; rm "$tmp4/.claude-config.json"
-python3 configure.py --modules core,commands --yes --dir "$tmp4" >/dev/null
+out=$(python3 configure.py --modules core,commands --yes --dir "$tmp4")
+grep -q "5 PowerShell hook(s) stay.*scan-secrets.*--modules +git-workflow,+safety,+token-efficiency" <<<"$out" \
+  || { echo "FAIL: no word about the PowerShell hooks that stay"; echo "$out"; exit 1; }
 grep -q 'microbit-enforcer\.sh' "$tmp4/.claude/settings.json" || { echo "FAIL: the commands module's hook was not switched"; exit 1; }
 for guard in block-dangerous-bash scan-secrets; do
   grep -q "$guard" "$tmp4/.claude/settings.json" || { echo "FAIL: a run without the safety module removed $guard"; exit 1; }
 done
 out=$(python3 configure.py --persona solo-experienced --yes --dir "$tmp4")
 grep -q "switched 5 PowerShell hook.*scan-secrets\.ps1" <<<"$out" || { echo "FAIL: a clone is not told which files are left over"; echo "$out"; exit 1; }
+if grep -q "PowerShell hook(s) stay" <<<"$out"; then echo "FAIL: names hooks that were switched"; echo "$out"; exit 1; fi
 
 out=$(python3 configure.py --yes --dir "$tmp3")
 grep -q "hook_shell: powershell was removed" <<<"$out" || { echo "FAIL: no notice about the saved hook_shell answer"; echo "$out"; exit 1; }
@@ -126,7 +131,8 @@ import json, sys
 from pathlib import Path
 d = Path(sys.argv[1])
 def entries(path):
-    return sorted((event, g.get("matcher") or "", h["command"], h.get("onFailure") or "", h.get("timeout") or 0)
+    return sorted((event, g.get("matcher") or "", h["command"], h.get("onFailure") or "", h.get("timeout") or 0,
+                   h.get("shell") or "")
                   for event, groups in json.loads(path.read_text())["hooks"].items()
                   for g in groups for h in g["hooks"])
 got, want = entries(d / ".claude" / "settings.json"), entries(d / "fresh.json")
@@ -136,6 +142,8 @@ stop = [e for e in got if e[0] == "Stop"]
 assert [e[4] for e in stop] == [300], ("the user's longer timeout is gone", stop)
 got = sorted([e for e in got if e not in mine + stop] + [e for e in want if e[0] == "Stop"])
 assert got == want, ("hooks differ from a fresh scaffold", got, want)
+for script in (d / ".claude" / "hooks").glob("*.ps1"):
+    assert script.with_suffix(".sh").stat().st_mode & 0o100, ("no bash hook in place of", script.name)
 assert "hook_shell" not in json.loads((d / ".claude-config.json").read_text())["formValues"]
 print("  migrated: PowerShell entries switched to bash; the user's own hooks and timeout kept")
 PY

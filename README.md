@@ -95,7 +95,7 @@ Answers persist to `.claude-config.json` in the project; re-runs with `--yes` re
   - `append` — merge our value-add sections (`## Working with Claude`, `## Claude Code behavior rules`, `## Token efficiency rules`) into your existing CLAUDE.md, preserving everything else verbatim. Idempotent on re-runs (won't double-append).
   - `skip` — your version untouched; ours staged at `.claude-retrofit/incoming/CLAUDE.md`.
   - `overwrite` — your version replaced, original backed up to `*.bak-<ts>`.
-- **Files that already match this version** are left alone in every mode, `--force` included: no rewrite, no backup, no staged copy. `[ UNCHANGED ]` counts them, so running the same version twice changes only the saved answers and the manifest. A script counts as matching only with LF line endings and its execute bit, because without them it does not run.
+- **Files that already match this version** are left alone in every mode, `--force` included: no rewrite, no backup, no staged copy. `[ UNCHANGED ]` counts them, so running the same version twice on an unchanged project changes only the saved answers and the manifest. A script counts as matching only with LF line endings and its execute bit, because without them it does not run.
 - **Other file-based assets** (skills, agents, rules, hooks) that differ follow `--on-collision` (default `skip`):
   - `skip` — your version stays untouched; ours is staged at `.claude-retrofit/incoming/<original-path>` for manual review.
   - `rename` — both coexist: your `review/` stays put, ours installs as `review-cc/`.
