@@ -95,7 +95,8 @@ if command -v ruff >/dev/null 2>&1; then
     printf '[project]\nname = "x"\n\n[tool.ruff]\nline-length = 100\n' > "$d/pyproject.toml"
     cp "$T/ruff.toml" "$d/ruff.toml"
     settings() { (cd "$d" && ruff check --show-settings a.py 2>/dev/null); }
-    grep -q '^linter.line_length = 88$' <<<"$(settings)" || { echo "FAIL: ruff no longer ignores [tool.ruff] when a ruff.toml exists; the warning is wrong"; exit 1; }
+    s=$(settings)
+    grep -q '^linter.line_length = 88$' <<<"$s" || { echo "FAIL: ruff no longer ignores [tool.ruff] when a ruff.toml exists; the warning is wrong"; exit 1; }
     { printf 'extend = "pyproject.toml"\n'; cat "$T/ruff.toml"; } > "$d/ruff.toml"
     s=$(settings)
     grep -q '^linter.line_length = 100$' <<<"$s" && grep -q '^file_resolver.force_exclude = true$' <<<"$s" \

@@ -33,10 +33,9 @@ SHOULD_ALLOW=(
 # The hook's exit code for a command. Only 2 blocks: Claude Code reads any other
 # failure as a hook that broke.
 verdict() {
-  local rc=0
-  printf '%s' "$1" \
-    | python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))' \
-    | bash "$HOOK" >/dev/null 2>&1 || rc=$?
+  local payload rc=0
+  payload=$(printf '%s' "$1" | python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))')
+  printf '%s' "$payload" | bash "$HOOK" >/dev/null 2>&1 || rc=$?
   echo "$rc"
 }
 
