@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Retrofit REPORT.md should:
-#   - list each staged file with what differs (content, or only the execute bit)
+#   - list each staged file with what differs
 #   - leave out a file that already matches this version, and count it instead
 #   - point at the shipped /retrofit skill (not the stale "Tier 3 future" line)
 # The skill should say, before it asks anything, that it fetches nothing newer
@@ -11,13 +11,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # Pre-populate the target with a CLAUDE.md (so collision strategy fires) and
-# three safety hooks: one that matches, one with the same text but no execute
-# bit, and one with custom content the user "modified".
+# two safety hooks: one that matches and one with custom content the user
+# "modified". (Line endings and execute bits: test/portability/.)
 mkdir -p "$tmp/.claude/hooks"
 echo "# placeholder" > "$tmp/CLAUDE.md"
-cp templates/safety/hooks/check-package-availability.sh templates/safety/hooks/scan-secrets.sh "$tmp/.claude/hooks/"
+cp templates/safety/hooks/check-package-availability.sh "$tmp/.claude/hooks/"
 chmod +x "$tmp/.claude/hooks/check-package-availability.sh"
-chmod -x "$tmp/.claude/hooks/scan-secrets.sh"
 echo "# user-modified content" > "$tmp/.claude/hooks/block-dangerous-bash.sh"
 
 python3 configure.py --persona solo-experienced --yes --dir "$tmp" >/dev/null
@@ -29,8 +28,6 @@ grep -q "## Skipped — differs from this version (review)" "$report" \
     || { echo "FAIL: missing 'Skipped — differs' section header"; cat "$report"; exit 1; }
 grep -q "block-dangerous-bash.sh.*| content |" "$report" \
     || { echo "FAIL: block-dangerous-bash.sh not reported as differing in content"; cat "$report"; exit 1; }
-grep -q "scan-secrets.sh.*| execute bit only: yours is not executable |" "$report" \
-    || { echo "FAIL: the hook without its execute bit is not reported as such"; cat "$report"; exit 1; }
 
 # The matching hook is counted, not listed or staged.
 ! grep -q "check-package-availability.sh" "$report" \

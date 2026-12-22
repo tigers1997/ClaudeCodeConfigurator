@@ -82,7 +82,7 @@ After triage, run `cc-configure --dir <project>`. The non-destructive defaults h
 
 A `[ COLLISIONS ]` block lists what was staged. `.claude-retrofit/REPORT.md` records the full picture with per-file diff coordinates.
 
-A text file checked out with CRLF line endings still matches. A script does not, and neither does one without its execute bit, because it would not run; the report's **What differs** column says which of the two it is. When a file matches again, the copy an earlier run staged for it is deleted, so `/retrofit` does not offer an old version as an update.
+A text file checked out with CRLF line endings still matches. A script does not, and neither does one without its execute bit, because it would not run; the report's **What differs** column says which of the two it is. Once a file matches again, or ours is installed next to it, the copy an earlier run staged for it is deleted, so `/retrofit` does not offer an old version as an update.
 
 ### Resolving staged conflicts
 
@@ -105,6 +105,8 @@ git -C ~/.cc-configurator pull   # the clone cc-configure runs from
 cc-configure                     # in the project: stages that version
 claude                           # then /retrofit
 ```
+
+If `/retrofit` itself is among the staged files, take its new version first and start it again, so the walk follows the new instructions.
 
 After resolving everything, delete `.claude-retrofit/`. The directory is meant to be ephemeral — its existence means there's pending work.
 

@@ -5,8 +5,8 @@
 # of each, and `overwrite` and `--force` backed each one up.
 #   1. unchanged project: no mode writes anything but the two state files;
 #   2. edited project: each mode handles exactly the files that differ;
-#   3. copies an earlier run staged: gone once the file matches, refreshed while
-#      it differs, left alone when this run does not cover the file.
+#   3. copies an earlier run staged: gone once this version is in place for the
+#      file, refreshed while it differs, left alone when this run does not settle it.
 # Lives here because line endings and execute bits depend on the platform.
 set -euo pipefail
 
@@ -24,6 +24,7 @@ CRLF_HOOK = ".claude/hooks/scan-secrets.sh"          # checked out with CRLF: ba
 CRLF_DOC = ".claude/agents/test-runner.md"           # checked out with CRLF: still the same text
 MODE_HOOK = ".claude/hooks/block-dangerous-bash.sh"  # lost its execute bit
 OTHER = ".claude/skills/not-in-this-run/SKILL.md"
+SKILL = ".claude/skills/retrofit/SKILL.md"
 
 tmp = Path(tempfile.mkdtemp())
 
@@ -68,7 +69,7 @@ try:
         dry = "--dry-run" in flags
         assert touched <= (set() if dry else STATE), (flags, sorted(touched))
         assert "[ UNCHANGED ]" in out and "[ COLLISIONS ]" not in out, (flags, out)
-        assert ("no file to write" if dry else "Nothing to review") in out, (flags, out)
+        assert ("no file to write" if dry else "nothing to review") in out, (flags, out)
     print("  unchanged project: 7 modes, nothing staged, renamed, backed up or rewritten")
 
     # 2. The user edited an agent and reformatted settings.json; a checkout
@@ -93,6 +94,10 @@ try:
     for text in (out, report):
         assert "line endings only: yours has CRLF" in text, text
         assert WINDOWS or "execute bit only: yours is not executable" in text, text
+    assert "/retrofit itself" not in out, out
+    # Switching to rename settles the staged copies: ours is installed next to yours.
+    run(d, "--on-collision=rename")
+    assert not (d / STAGED).exists(), "rename kept the copies the first run staged"
 
     d = edited("rename")
     twins = {f.replace(".md", "-cc.md").replace(".sh", "-cc.sh") for f in differ}
@@ -107,7 +112,7 @@ try:
         backups = {f for f in touched if ".bak-" in f}
         assert {f.split(".bak-")[0] for f in backups} == replaced and len(backups) == len(replaced), (flag, sorted(backups))
         assert touched - STATE - backups - {REPORT} == replaced, (flag, sorted(touched))
-        assert "Nothing to review" not in out, (flag, out)
+        assert "nothing to review" not in out, (flag, out)
 
     d = edited("dry")
     write(d / "CLAUDE.md", "# mine\n")
@@ -121,17 +126,38 @@ try:
     ours = (d / AGENT).read_bytes()
     write(d / STAGED / CRLF_HOOK, "old version\n")
     write(d / REPORT, "old report\n")
+    out, touched = second_run(d, "--dry-run")
+    assert not touched and "1 staged file(s)" in out and "would be removed" in out, (sorted(touched), out)
     out = run(d)
     assert not (d / ".claude-retrofit").exists(), "an old copy of a file that matches was kept"
     assert "removed 1 staged file(s)" in out, out
     for f in (CRLF_HOOK, AGENT, OTHER):
         write(d / STAGED / f, "old version\n")
     write(d / AGENT, "my own agent\n")
-    run(d)
+    write(d / SKILL, "an older /retrofit\n")
+    out = run(d)
+    assert "/retrofit itself" in out, out
     assert not (d / STAGED / CRLF_HOOK).exists(), "an old copy of a file that matches was kept"
     assert (d / STAGED / AGENT).read_bytes() == ours, "the copy of a file that differs was not refreshed"
     assert (d / STAGED / OTHER).exists(), "a copy this run does not cover was deleted"
-    print("  earlier copies: removed once the file matches, refreshed while it differs")
+
+    # Appending to CLAUDE.md leaves it the user's own, so the copy stays.
+    d = project("append")
+    write(d / "CLAUDE.md", "# mine\n")
+    run(d, "--claude-md=skip")
+    run(d)
+    out = run(d)
+    assert (d / STAGED / "CLAUDE.md").exists(), "the copy of a merged CLAUDE.md was deleted"
+    assert "1 file(s) an earlier run staged are still in" in out, out
+
+    if not WINDOWS:  # creating a symlink needs a privilege there
+        d = project("linked")
+        write(tmp / "outside" / CRLF_HOOK, "not ours\n")
+        (d / STAGED).parent.mkdir()
+        (d / STAGED).symlink_to(tmp / "outside", target_is_directory=True)
+        run(d)
+        assert (tmp / "outside" / CRLF_HOOK).exists(), "deleted a file outside the staging tree"
+    print("  earlier copies: removed once this version is in place, otherwise refreshed or kept")
 finally:
     shutil.rmtree(str(tmp), ignore_errors=True)
 EOF

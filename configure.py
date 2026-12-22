@@ -2572,14 +2572,15 @@ def deep_merge_mcp(existing: dict, new: dict):
 
 def difference_from(dest: Path, f: dict):
     """What sets the file at `dest` apart from the one `f` would write, or None
-    when nothing does and a re-run can leave it alone. A missing or unreadable
-    file counts as different.
+    when nothing does and a re-run can leave it alone. Anything but a readable
+    regular file counts as different.
 
     A text file checked out with CRLF line endings is still the same file. A
     script is not: bash fails on the CR, and a hook that lost its execute bit
-    never runs, so both are reported although the text matches."""
+    never runs, so both are reported although the text matches. That reads the
+    mode bit because os.access() denies every file on a noexec mount."""
     try:
-        if dest.read_text(encoding="utf-8") != f["content"]:
+        if not dest.is_file() or dest.read_text(encoding="utf-8") != f["content"]:
             return "content"
         if f.get("executable"):
             if dest.read_bytes() != f["content"].encode("utf-8"):
@@ -2794,8 +2795,9 @@ def apply_file_collision_strategy(files, target_dir, strategy, dry_run=False):
     Strategies:
       - skip: pop from files list; stage f['content'] to
         .claude-retrofit/incoming/<original-path>; record in report.
-      - rename: change f['target'] to a -cc-suffixed sibling; record. A
-        sibling from an earlier run that still matches goes to current_twins.
+      - rename: change f['target'] to a -cc-suffixed sibling; record. When a
+        sibling from an earlier run still matches, the target goes to
+        current_twins instead.
       - overwrite: leave in files list; record (apply_files writes with .bak).
     """
     import stat as _stat
@@ -2832,7 +2834,7 @@ def apply_file_collision_strategy(files, target_dir, strategy, dry_run=False):
             renamed = collision_renamed_target(target)
             f["target"] = renamed
             if difference_from(target_dir / renamed, f) is None:
-                current_twins.append(renamed)
+                current_twins.append(target)
                 continue
             report.append({
                 "target": target,
@@ -2850,18 +2852,23 @@ def apply_file_collision_strategy(files, target_dir, strategy, dry_run=False):
     return out, report, current_twins
 
 
-def clear_settled_stagings(target_dir, settled):
-    """Delete the copies an earlier run staged for the `settled` targets (files
-    that hold this version now), then `.claude-retrofit/` itself once no copy is
-    left. Returns how many copies went. Such a copy is worse than clutter: once
-    the file has moved on, /retrofit would offer the older version as ours."""
+def clear_settled_stagings(target_dir, settled, dry_run=False):
+    """Delete the copies an earlier run staged for the `settled` targets (this
+    version is in place for them now), then `.claude-retrofit/` itself once no
+    copy is left. Returns how many copies went, or would go for a dry run. Such
+    a copy is worse than clutter: once the file has moved on, /retrofit would
+    offer the older version as ours. A symlink that leads out of the staging
+    tree is not followed."""
     root = target_dir / ".claude-retrofit"
     incoming = root / "incoming"
     removed = 0
     for target in settled:
         staged = incoming / target
         try:
-            if not staged.is_file():
+            if not staged.is_file() or root.resolve() not in staged.resolve().parents:
+                continue
+            if dry_run:
+                removed += 1
                 continue
             staged.unlink()
             removed += 1
@@ -4395,6 +4402,10 @@ def main():
     # A merge that added nothing is still printed, but leaves nothing to review.
     to_write = {f["target"] for f in files}
     changed_merges = [m for m in merge_messages if m[0] in to_write]
+    # This version is in place for these: the file matched, is written in full,
+    # or has ours as a sibling. A merged file still differs, so its copy stays.
+    settled = (current + [f["target"] for f in files if not f.get("was_merged")]
+               + [r["target"] for r in collision_report if r["action"] == "rename"])
 
     # Surface what we did to existing files before writes (or in the dry-run
     # output). Both blocks are silent on a clean greenfield install.
@@ -4446,6 +4457,10 @@ def main():
             print(f"    {tag} {f['target']}")
         if not files:
             print(dim("    no file to write: each one is up to date or listed above"))
+        would_clear = clear_settled_stagings(target_dir, settled, dry_run=True)
+        if would_clear:
+            print(f"    {yellow('-')} {would_clear} staged file(s) an earlier run left in "
+                  ".claude-retrofit/ would be removed")
         return
 
     print()
@@ -4455,7 +4470,7 @@ def main():
                         dry_run=False, backup=not args.no_backup)
     # Write the retrofit report up-front so its path joins the wrote group
     # rather than landing between backed-up and saved-config lines.
-    cleared = clear_settled_stagings(target_dir, current + result["written"])
+    cleared = clear_settled_stagings(target_dir, settled)
     report_path = write_retrofit_report(target_dir, changed_merges, collision_report,
                                         notes=bridge_warnings + stack_config_warnings,
                                         unchanged=len(current))
@@ -4477,7 +4492,7 @@ def main():
         print(f"    {yellow('backed up')} {p}")
     if cleared:
         print(f"    {yellow('removed')} {cleared} staged file(s) an earlier run left in "
-              ".claude-retrofit/; yours are up to date now")
+              ".claude-retrofit/; this version is in place now")
     if result["gitignore_added"]:
         print(f"    {green('+')} .gitignore (Claude Code block appended)")
     if result["gitattributes_added"]:
@@ -4511,10 +4526,17 @@ def main():
         print(dim("       claude  # then invoke the /retrofit skill"))
         print("     to walk the staged conflicts interactively. See")
         print(dim("     docs/11-getting-started.md and docs/09-retrofit-guide.md."))
+        if any(r["action"] == "skip" and r["target"] == ".claude/skills/retrofit/SKILL.md"
+               for r in collision_report):
+            print("     /retrofit itself is among them: take its new version first, then")
+            print("     start it again so the walk follows the new instructions.")
         print("  3. Once .claude-retrofit/ is empty, you can delete it.")
         print("  4. Run claude /memory and /context to verify what loaded.")
     elif (current or merge_messages) and not replaces:
-        print("  Nothing to review: no file was merged, staged, renamed or overwritten.")
+        print("  This run leaves nothing to review: no file was merged, staged, renamed or overwritten.")
+        left = sum(1 for p in (target_dir / ".claude-retrofit" / "incoming").rglob("*") if p.is_file())
+        if left:
+            print(f"  {left} file(s) an earlier run staged are still in .claude-retrofit/incoming/; /retrofit walks them.")
         if report_path:
             print(f"  {report_path} lists what still needs your attention.")
     elif design_docs:
