@@ -27,16 +27,19 @@ PY
 
 # Fake docker: logs compose exec/run args to $DOCKER_LOG, touches $DOCKER_MARKER,
 # exits $FAKE_EXIT. `compose version` honors $FAKE_NO_COMPOSE; `config --services`
-# echoes $FAKE_SERVICES; `ps` echoes $FAKE_RUNNING.
+# echoes $FAKE_SERVICES; `ps` echoes $FAKE_RUNNING. $FAKE_LONG makes both go on with
+# far more names than a pipe holds, printed by this process: a reader that stops at
+# the first match then kills it with SIGPIPE.
 fakebin="$tmp/bin"; mkdir -p "$fakebin"
 cat > "$fakebin/docker" <<'EOF'
 #!/usr/bin/env bash
 [ "${1:-}" = "compose" ] || exit 0
 shift
+more() { [ -z "${FAKE_LONG:-}" ] || printf 'other-service-%s\n' {1..20000}; }
 case "${1:-}" in
   version) [ -n "${FAKE_NO_COMPOSE:-}" ] && exit 1; exit 0 ;;
-  config)  printf '%s\n' ${FAKE_SERVICES:-backend frontend}; exit 0 ;;
-  ps)      [ -n "${FAKE_RUNNING:-}" ] && printf '%s\n' ${FAKE_RUNNING}; exit 0 ;;
+  config)  printf '%s\n' ${FAKE_SERVICES:-backend frontend}; more; exit 0 ;;
+  ps)      [ -n "${FAKE_RUNNING:-}" ] && printf '%s\n' ${FAKE_RUNNING}; more; exit 0 ;;
   exec|run) printf '%s\n' "$*" >> "$DOCKER_LOG"; touch "$DOCKER_MARKER"; exit "${FAKE_EXIT:-0}" ;;
   *) exit 0 ;;
 esac
@@ -59,6 +62,15 @@ grep -q "run --rm -T backend" "$DOCKER_LOG" \
 run_hook FAKE_SERVICES="backend frontend" FAKE_RUNNING="backend" >/dev/null
 grep -q "exec -T backend" "$DOCKER_LOG" \
   || { echo "FAIL B: expected 'exec -T backend'; log: $(cat "$DOCKER_LOG" 2>/dev/null)"; exit 1; }
+
+# A and B again with a long list after the service: the reader stops at the match,
+# and the compose it cut off must not count as "not defined" or "not running".
+run_hook FAKE_SERVICES="backend frontend" FAKE_RUNNING="" FAKE_LONG=1 >/dev/null
+grep -q "run --rm -T backend" "$DOCKER_LOG" \
+  || { echo "FAIL A, long list: expected 'run --rm -T backend'; log: $(cat "$DOCKER_LOG" 2>/dev/null)"; exit 1; }
+run_hook FAKE_SERVICES="backend frontend" FAKE_RUNNING="backend" FAKE_LONG=1 >/dev/null
+grep -q "exec -T backend" "$DOCKER_LOG" \
+  || { echo "FAIL B, long list: expected 'exec -T backend'; log: $(cat "$DOCKER_LOG" 2>/dev/null)"; exit 1; }
 
 # C: service NOT defined -> skip (no exec/run)
 run_hook FAKE_SERVICES="frontend" FAKE_RUNNING="" >/dev/null

@@ -146,16 +146,17 @@ EOF
   ver="$(dotnet --version 2>/dev/null | head -n1)"; major="$(major_of "$ver")"
   [ "$major" -ge "$DOTNET_MIN_MAJOR" ] || { tier_skip models ".NET SDK '$ver' is too old: scripts/tmdl-check.cs is a file-based app and needs $DOTNET_MIN_MAJOR or later"; return; }
   out="$(dotnet run "$SCRIPT_DIR/tmdl-check.cs" -- "${defs[@]}" 2>&1)"; rc=$?
-  if printf '%s\n' "$out" | grep -q '^FAIL '; then
+  # <(...), not a pipe: under pipefail, grep -q's early exit reads as a miss.
+  if grep -q '^FAIL ' <(printf '%s\n' "$out"); then
     tier_fail models "TMDL does not parse (structure only; DAX and M are not checked)"
     printf '%s\n' "$out" | grep -vE '^OK ' | detail 40
-  elif printf '%s\n' "$out" | grep -q '^OK '; then
+  elif [ "$rc" -eq 0 ] && grep -q '^OK ' <(printf '%s\n' "$out"); then
     tier_ok models "${#defs[@]} model(s) parse as TMDL (structure only; DAX and M are not checked)"
   else
-    # No verdict line: the tool never ran (offline NuGet restore, build error).
-    # That is an environment problem, not a verdict on the model.
-    local why; why="$(printf '%s\n' "$out" | head -n 1 | cut -c1-160)"
-    if [ "$STRICT" = 1 ]; then tier_fail models "tmdl-check did not run (exit $rc): $why"; else tier_skip models "tmdl-check did not run (exit $rc): $why"; fi
+    # No verdict: the tool never ran (offline NuGet restore, build error), or it
+    # died before it had read every model. Neither says anything about the models.
+    local why; why="$(printf '%s\n' "$out" | grep -v '^OK ' | head -n 1 | cut -c1-160)"
+    if [ "$STRICT" = 1 ]; then tier_fail models "tmdl-check did not finish (exit $rc): $why"; else tier_skip models "tmdl-check did not finish (exit $rc): $why"; fi
   fi
 }
 

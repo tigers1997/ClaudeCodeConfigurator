@@ -94,7 +94,7 @@ scan_pattern() {
     for pat in "$@"; do
         while IFS=: read -r line_no line_content; do
             [[ -z "$line_no" ]] && continue
-            excerpt=$(echo "$line_content" | head -c 60)
+            excerpt="${line_content:0:60}"
             FINDINGS+="$TARGET_PATH:$line_no — $label: \"$excerpt\""$'\n'
         done < <(echo "$CONTENT" | grep -in -E "$pat" || true)
     done
@@ -107,7 +107,7 @@ scan_pattern "hedging" "${HEDGING_PATTERNS[@]}"
 # Em-dash spam: ≥3 em-dashes in a single line (proxy for comment block)
 while IFS=: read -r line_no line_content; do
     [[ -z "$line_no" ]] && continue
-    excerpt=$(echo "$line_content" | head -c 60)
+    excerpt="${line_content:0:60}"
     FINDINGS+="$TARGET_PATH:$line_no — em-dash-spam: \"$excerpt\""$'\n'
 done < <(echo "$CONTENT" | grep -n -E '—.*—.*—' || true)
 

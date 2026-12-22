@@ -40,6 +40,8 @@ case "$1" in
     case "${STUB_TMDL:-ok}" in
       ok)   for d in "$@"; do echo "OK    $d: 2 tables, 1 measures, 1 relationships"; done; exit 0 ;;
       fail) echo "FAIL  $1: TmdlFormatException: TMDL Format Error:"; echo "	Parsing error type - Indentation"; echo "	Line Number - 8"; exit 1 ;;
+      long) echo "FAIL  $1: TmdlFormatException: TMDL Format Error:"; printf 'OK    fabric/M%s.SemanticModel/definition: 2 tables, 1 measures, 1 relationships\n' {1..8000}; exit 1 ;;
+      died) echo "OK    $1: 2 tables, 1 measures, 1 relationships"; echo "Stack overflow."; exit 134 ;;
       none) echo "/x/tmdl-check.cs : error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json"; exit 1 ;;
     esac ;;
 esac
@@ -128,6 +130,10 @@ STUB_TMDL=fail vrun "$FULL"
 want "TMDL failure" 1 "[validate] models    FAIL" ; echo "$out" | grep -q 'Line Number - 8' || { echo "FAIL: the parser's file/line detail was dropped"; exit 1; }
 echo "$out" | grep -q '^\[validate\] solution *OK' || { echo "FAIL: a models failure stopped later tiers"; exit 1; }
 
+# 2b. ... and a FAIL line stays a failure when a lot of output follows it (grep -q stops at the match)
+STUB_TMDL=long vrun "$FULL" models
+want "TMDL failure ahead of a long output" 1 "[validate] models    FAIL"
+
 # 3. THE TRAP: pac exits 0 but reports undefined components (no "warning" label)
 STUB_PAC=undefined vrun "$FULL" solution
 want "pac exit 0 with undefined components" 1 "[validate] solution  FAIL" ; echo "$out" | grep -q 'not defined in customizations' || { echo "FAIL: the pac message was not shown"; echo "$out"; exit 1; }
@@ -144,7 +150,9 @@ want "PBIR failure" 1 "[validate] report    FAIL"; echo "$out" | grep -q 'ERROR 
 STUB_PBIR=garbage vrun "$FULL" report;          want "PBIR tool did not run" 0 "SKIP"
 STUB_PBIR=garbage vrun "$FULL" --strict report; want "PBIR tool did not run, strict" 1 "FAIL"
 STUB_TMDL=none vrun "$FULL" models;             want "no verdict from tmdl-check" 0 "SKIP" "FAIL"
-STUB_TMDL=none vrun "$FULL" --strict models;    want "no verdict from tmdl-check, strict" 1 "did not run"
+STUB_TMDL=none vrun "$FULL" --strict models;    want "no verdict from tmdl-check, strict" 1 "did not finish"
+STUB_TMDL=died vrun "$FULL" models;             want "tmdl-check died after an OK line" 0 "SKIP tmdl-check did not finish (exit 134): Stack overflow." "models    OK"
+STUB_TMDL=died vrun "$FULL" --strict models;    want "tmdl-check died after an OK line, strict" 1 "did not finish"
 
 # 5. tool resolution: installed binary preferred; npx fallback is pinned and scripts-off; npx needs Node 20+
 : > "$tmp/log"; vrun "$FULL" report; want "installed validator" 0 "OK"

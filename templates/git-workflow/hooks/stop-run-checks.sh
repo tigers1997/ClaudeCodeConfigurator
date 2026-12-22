@@ -144,13 +144,15 @@ for entry in "${CHECKS[@]}"; do
   else
     # --- CONTAINER branch ---
     [ -z "$CC" ] && { echo "[stop-check] ${label}: docker compose unavailable; skipping container check" >&2; continue; }
-    if ! $CC config --services 2>/dev/null | grep -qxF "$service"; then
+    # <(...), not a pipe: grep -q stops at the first match, compose then dies of
+    # SIGPIPE, and pipefail would report a defined service as missing.
+    if ! grep -qxF -e "$service" <($CC config --services 2>/dev/null); then
       echo "[stop-check] ${label}: compose service '${service}' not defined; skipping" >&2
       continue
     fi
     # -T on both: hooks run non-interactively, so disable PTY allocation (else
     # compose < v2.2.0 prints "input device is not a TTY" into the report).
-    if $CC ps --status running --services 2>/dev/null | grep -qxF "$service"; then
+    if grep -qxF -e "$service" <($CC ps --status running --services 2>/dev/null); then
       run_cmd="$CC exec -T ${service} ${cmd}"
     else
       run_cmd="$CC run --rm -T ${service} ${cmd}"
