@@ -258,7 +258,7 @@ MODULES = [
     {
         "id": "discipline-skills",
         "title": "Curated discipline skills (brainstorming, planning, verification, worktrees)",
-        "description": "Seven discipline skills forked from the MIT-licensed obra/superpowers v7.1.0 plugin: brainstorming, writing-plans, executing-plans, verification-before-completion, using-git-worktrees, subagent-driven-development, finishing-a-development-branch. Ships as project-level .claude/skills/ so it costs ~930 fewer SessionStart tokens than installing the full upstream plugin (no using-superpowers injection, no descriptions for the 7 unused upstream skills). Includes a slim SessionStart bootstrap that auto-suppresses when the upstream `superpowers` plugin is also installed. See docs/10-plugin-ecosystem.md and templates/discipline-skills/SYNC.md for the curation rationale and upstream-sync workflow.",
+        "description": "Seven discipline skills forked from the MIT-licensed obra/superpowers v7.1.0 plugin: brainstorming, writing-plans, executing-plans, verification-before-completion, using-git-worktrees, subagent-driven-development, finishing-a-development-branch. Ships as project-level .claude/skills/ so it costs about 1,060 fewer tokens per session than installing the full upstream plugin (no using-superpowers injection, no descriptions for the 7 unused upstream skills). Includes a slim SessionStart bootstrap that auto-suppresses when the upstream `superpowers` plugin is also installed. See docs/10-plugin-ecosystem.md and templates/discipline-skills/SYNC.md for the curation rationale and upstream-sync workflow.",
         "paths": [
             "discipline-skills/LICENSE",
             "discipline-skills/brainstorming/SKILL.md",

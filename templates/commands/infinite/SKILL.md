@@ -1,6 +1,6 @@
 ---
 name: infinite
-description: Generate N variations of a spec in parallel — each in its own subagent context, writing to its own output slot. Use for fanout work like "create 20 landing-page variants" or "draft 8 code-review subagent prompts." Not a general do-many-tasks button.
+description: Generate N variations of a spec in parallel, one subagent and output slot each. Use for fanout work like "create 20 landing-page variants"; not a general do-many-tasks button.
 argument-hint: "<spec-file> <output-dir> <count-or-'infinite'>"
 allowed-tools: Read Grep Glob Bash(ls:*) Bash(mkdir:*) Bash(test:*)
 ---

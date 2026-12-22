@@ -1,6 +1,6 @@
 ---
 name: plan-eng-review
-description: Engineering review of an existing plan before implementation begins. Surfaces hidden assumptions, traces data flow, generates a test matrix, and lists failure modes the plan glossed over. Output is structured Issues / Suggestions / Approved.
+description: Engineering review of a plan before implementation — hidden assumptions, data flow, a test matrix and missed failure modes. Output is Issues / Suggestions / Approved.
 ---
 
 # /plan-eng-review

@@ -1,6 +1,6 @@
 ---
 name: merge-worktrees
-description: Merge a set of worktree branches into the target branch safely. Creates a temp integration branch, merges each worktree in, runs tests, and only fast-forwards the target if everything passes. Use after running several parallel agents.
+description: Merge worktree branches into the target branch through a temp integration branch, running tests and fast-forwarding the target only if all pass. Use after several parallel agents.
 argument-hint: "[target-branch, default: main]"
 allowed-tools: Read Bash(git worktree:*) Bash(git branch:*) Bash(git status) Bash(git log:*) Bash(git merge:*) Bash(git diff:*) Bash(git switch:*) Bash(git checkout:*) Bash(git push:*) Bash(git reset:*)
 ---

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # cc-configure discipline-skills SessionStart bootstrap.
-# Injects a terse priming message that names the seven shipped discipline
-# skills and instructs the model to invoke them via the Skill tool.
+# Injects a short priming message that names the seven shipped discipline
+# skills and tells the model to invoke them via the Skill tool. Their
+# descriptions are already in the skill listing, so it does not repeat them.
+# It runs on startup, /clear and compaction (the matcher in config_schema.py),
+# so every line here is paid again after each compaction.
 #
 # Skip rule: if the upstream `superpowers` plugin is installed, its own
 # SessionStart hook already does heavier priming — skip to avoid duplicate
@@ -28,22 +31,7 @@ shopt -u nullglob
 read -r -d '' BOOTSTRAP <<'BOOTSTRAP_EOF' || true
 # Discipline skills installed
 
-This project ships seven skills for the major moves in a software task. They are auto-discovered and listed in this session's available-skills set. Invoke them via the Skill tool.
-
-**The seven skills:**
-- **brainstorming** — design before code (for creating features, building components, modifying behavior)
-- **writing-plans** — break a design into a multi-step implementation plan
-- **executing-plans** — run a plan yourself in this session, one whole-branch review at the end (cheaper; when inline was chosen or no subagents)
-- **subagent-driven-development** — execute a plan via a fresh implementer subagent + a review per task (preferred when subagents are available)
-- **using-git-worktrees** — isolate parallel work in a worktree before implementation
-- **verification-before-completion** — run checks and confirm output before claiming success
-- **finishing-a-development-branch** — present merge / PR / cleanup options after implementation
-
-**Priority when multiple apply:**
-1. Process skills first — `brainstorming`, `writing-plans`, `executing-plans`, `verification-before-completion`
-2. Implementation skills second — `subagent-driven-development`, `using-git-worktrees`, `finishing-a-development-branch`
-
-If a skill's trigger description matches the current task, invoke it via the Skill tool before producing the substantive response. These skills operationalize this project's stated principles: plan → small diff → tests → review; verify before shipping; isolate for parallelism.
+Seven discipline skills are in this session's skill listing: brainstorming, writing-plans, executing-plans, subagent-driven-development, using-git-worktrees, verification-before-completion, finishing-a-development-branch. When one's description matches the task, invoke it with the Skill tool before the substantive response. Process skills (brainstorming, writing-plans, executing-plans, verification-before-completion) come before implementation skills (subagent-driven-development, using-git-worktrees, finishing-a-development-branch).
 BOOTSTRAP_EOF
 
 # JSON-escape using bash parameter substitution (single C-level pass per op).
