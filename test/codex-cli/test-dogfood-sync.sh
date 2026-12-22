@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # This repository runs the codex-cli module's holdout review on itself. The workflow
 # and its two docs are the module's own output, so they must not drift from it: when
-# the template changes, regenerate them (the failure message says how). Line
-# endings are ignored: a Windows checkout with core.autocrlf=true has CRLF in the
-# tracked copies, and the configurator writes LF.
+# the template changes, regenerate them (the failure message says how).
 set -euo pipefail
 
 tmp=$(mktemp -d)
@@ -13,9 +11,9 @@ python3 configure.py --config "$tmp/c.json" --yes --dir "$tmp/p" >/dev/null
 
 drift=0
 for f in .github/workflows/holdout-review.yml docs/holdout-review.md docs/codex-setup.md; do
-    if ! diff -q --strip-trailing-cr "$tmp/p/$f" "$f" >/dev/null 2>&1; then
+    if ! diff -q "$tmp/p/$f" "$f" >/dev/null 2>&1; then
         echo "FAIL: $f is not what the codex-cli module generates"
-        diff --strip-trailing-cr "$tmp/p/$f" "$f" 2>&1 | head -12 || true
+        diff "$tmp/p/$f" "$f" 2>&1 | head -12 || true
         drift=1
     fi
 done

@@ -12,7 +12,7 @@ The scaffold pins the session shape a repository *can* pin: Manual starting mode
 - **Auto mode.** The project file pins the *starting* mode, but Shift+Tab still reaches auto mode, and in plan mode the auto-mode classifier approves shell commands without a prompt.
 - **VS Code.** The extension bundles its own copy of Claude Code (its version number *is* the bundled Claude Code version) and picks its starting mode from its own setting. It reads neither from the project.
 
-Add this to `~/.claude/settings.json` (`%USERPROFILE%\.claude\settings.json` on Windows), merging with whatever is already there:
+Add this to `~/.claude/settings.json`, merging with whatever is already there:
 
 ```json
 {
@@ -35,7 +35,7 @@ Then:
 
 1. Start a new session and run `claude doctor`. The auto-updates line must read `disabled (set by env: DISABLE_AUTOUPDATER)`. The updater and the mode cycle are set up at session start, so an edit never reaches the session you made it in.
 2. If you use the VS Code extension, turn off automatic updates for it in the Extensions view (pinning the CLI alone does not pin the bundled copy) and set `claudeCode.initialPermissionMode` to `default` in VS Code **user** settings — the extension ignores workspace values.
-3. Optional hard ceiling. Claude Code refuses to start above a version only through managed settings, which you can create yourself on a machine you administer: `{ "requiredMaximumVersion": "2.1.354" }` in `/Library/Application Support/ClaudeCode/managed-settings.json` (macOS), `/etc/claude-code/managed-settings.json` (Linux and WSL) or `C:\Program Files\ClaudeCode\managed-settings.json` (Windows). A version slip then fails loudly instead of drifting silently.
+3. Optional hard ceiling. Claude Code refuses to start above a version only through managed settings, which you can create yourself on a machine you administer: `{ "requiredMaximumVersion": "2.1.354" }` in `/etc/claude-code/managed-settings.json`. A version slip then fails loudly instead of drifting silently.
 
 `/verify-setup` check 17 reads `~/.claude/settings.json` and names whichever of the three locks is missing.
 

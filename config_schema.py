@@ -107,7 +107,6 @@ MODULES = [
                     "hooks": [
                         {
                             "type": "command",
-                            "shell": "bash",
                             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-compact-snapshot.sh",
                             "timeout": 15,
                         }
@@ -235,7 +234,6 @@ MODULES = [
                     "hooks": [
                         {
                             "type": "command",
-                            "shell": "bash",
                             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/sessionstart-drift-check.sh",
                             "timeout": 5,
                         }
@@ -246,7 +244,6 @@ MODULES = [
                     "hooks": [
                         {
                             "type": "command",
-                            "shell": "bash",
                             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/sessionstart-drift-check.sh",
                             "timeout": 5,
                         }
@@ -295,7 +292,6 @@ MODULES = [
                     "hooks": [
                         {
                             "type": "command",
-                            "shell": "bash",
                             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/sessionstart-discipline.sh",
                             "timeout": 5,
                         }
@@ -551,13 +547,10 @@ AGENTS_MD_SPLIT_HEADINGS = frozenset({
 #
 # min_version:   the oldest build on which nothing the shipped templates rely
 #                on fails silently. Below 2.1.304: project skills vanish from
-#                Claude's view after every compaction (fixed 2.1.304); Windows
-#                hooks with no `shell` fail open when Git Bash is missing
-#                (fixed 2.1.299); the hooks' `onFailure` field is ignored, so a
-#                guard that crashes lets the call through (added 2.1.295); the
-#                Workflow tool refuses a CRLF script (fixed 2.1.296). The
-#                PowerShell hook variants (--hook-shell powershell) need
-#                2.1.309 on top of that and say so in their own warning.
+#                Claude's view after every compaction (fixed 2.1.304); the
+#                Workflow tool refuses a CRLF script (fixed 2.1.296); the
+#                hooks' `onFailure` field is ignored, so a guard that crashes
+#                lets the call through (added 2.1.295).
 # tested_up_to:  the version the templates are DESIGNED FOR and were last run
 #                against. Newer releases are expected to work; the preflight
 #                prints one informational line above it.
@@ -814,6 +807,8 @@ CLAUDE_CODE_COMPAT = {
                                 # v6.2.0 fixed its Windows SessionStart hook the
                                 # same way; retrofit backfills it on configurator-
                                 # owned entries; README Windows row rewritten.
+                                # (Dropped with Windows support, 2026-12-22: on
+                                # Linux a hook runs in `sh -c` either way.)
                                 # (10) 2.1.239 - BOM-prefixed skill/agent .md
                                 # files were silently ignored before -> --check
                                 # now rejects a BOM in any shipped frontmatter
@@ -1355,7 +1350,7 @@ FORM_SCHEMA = [
              "label": "MCP: Microsoft Fabric (read-only; Entra sign-in; Node 22+)",
              "type": "checkbox", "default": False},
             {"key": "mcp_powerbi_modeling",
-             "label": "MCP: Power BI Modeling (can edit models; Linux/Windows only; needs YOUR EULA acceptance)",
+             "label": "MCP: Power BI Modeling (can edit models; needs YOUR EULA acceptance)",
              "type": "checkbox", "default": False,
              "help": "The scaffold never passes --accept-eula for you: read and accept the EULA yourself."},
         ],
@@ -1472,11 +1467,10 @@ def target_path_for(template_rel: str):
         if rest_path.startswith("agents/"):
             agent_name = rest_path[len("agents/"):]
             return f".claude/agents/{agent_name}"
-        # microbit-enforcer.sh / .ps1 route to .claude/hooks/, not .claude/skills/.
+        # microbit-enforcer.sh routes to .claude/hooks/, not .claude/skills/.
         # The directory's settings-patch.json is consumed via extraSettingsPatch
         # and never copied as a file (so no special-case skip needed).
-        if (rest_path.startswith("microbit-enforcer/")
-                and rest_path.endswith((".sh", ".ps1"))):
+        if rest_path.startswith("microbit-enforcer/") and rest_path.endswith(".sh"):
             fname = rest_path[len("microbit-enforcer/"):]
             return f".claude/hooks/{fname}"
         return f".claude/skills/{rest_path}"

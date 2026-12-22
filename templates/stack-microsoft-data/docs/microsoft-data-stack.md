@@ -39,7 +39,7 @@ How this repository is set up for Microsoft Fabric, Power BI and Power Platform 
 | Node 20+ | nodejs.org | `validate.sh` runs `npx` with the exact version pinned in the script and install scripts disabled (`npm_config_ignore_scripts=true`), because the package is a public preview that pulls in dependencies. Install `powerbi-report-author` yourself to skip the fetch. |
 | `uv` | astral.sh/uv | Only for the `python` tier. |
 
-`validate.sh` needs `bash` (Git Bash on Windows). It sets `DOTNET_CLI_TELEMETRY_OPTOUT=1` for the runs it starts.
+`validate.sh` needs `bash`. It sets `DOTNET_CLI_TELEMETRY_OPTOUT=1` for the runs it starts.
 
 ## Running it
 
@@ -75,7 +75,7 @@ Anything that reaches a tenant: `pac auth | org | admin | solution import | expo
 | Microsoft Learn | `mcp_ms_learn` (on for this stack) | Remote, no auth. Current Microsoft docs: the APIs here change often. |
 | Azure | `mcp_azure` | `@azure/mcp` 3.0.0, started `--read-only`, uses your `az login`. Node 22+. |
 | Fabric | `mcp_fabric` | `@microsoft/fabric-mcp` 1.8.0, started `--read-only`. Node 22+. Maturity is not labelled consistently. |
-| Power BI Modeling | `mcp_powerbi_modeling` | `@microsoft/powerbi-modeling-mcp` 1.0.1. **Can edit models.** Linux and Windows only (no macOS). You must accept its EULA yourself; the scaffold never passes `--accept-eula`. |
+| Power BI Modeling | `mcp_powerbi_modeling` | `@microsoft/powerbi-modeling-mcp` 1.0.1. **Can edit models.** You must accept its EULA yourself; the scaffold never passes `--accept-eula`. |
 
 **What `--read-only` does.** Checked on the two pinned versions by starting each server with no credentials and reading the commands it advertises: with the flag, Azure MCP 3.0.0 lists 226 of the 402 commands its tools list without it (`appconfig_kv_set`, `appconfig_kv_delete` and `appservice_webapp_change-state` are gone) and Fabric MCP 1.8.0 lists 42 of the 85 it lists without it (`core_create-item`, `core_delete-item`, `core_create-workspace` and `core_delete-workspace` are gone). Three Azure tools, `azd`, `arm` and `foundry`, hand commands to other servers and could not be inspected without credentials, and what happens when a tool is actually called was not exercised. So do not rely on the flag alone: sign in with a read-only identity (Azure Reader; a Viewer role in the Fabric workspace) for anything an agent can reach, and look again after changing a pin. The Power BI Modeling server has no read-only mode: 18 of its 22 tools are marked as not read-only.
 

@@ -16,7 +16,7 @@ plain=$(printf '%s' "$out" | sed 's/\x1b\[[0-9;]*m//g')
 echo "got: $plain"
 
 # Chip should NOT appear (no OS/tool token after a final separator).
-if echo "$plain" | grep -qE '\|[[:space:]]+(deb|ubuntu|mac|fedora|arch|alpine)[0-9]'; then
+if echo "$plain" | grep -qE '\|[[:space:]]+(deb|ubuntu|fedora|arch|alpine)[0-9]'; then
   echo "FAIL: chip present despite opt-out"; exit 1
 fi
 if echo "$plain" | grep -qE '\|[[:space:]]+(pg|node|py|docker)[0-9]'; then

@@ -82,7 +82,7 @@ CHECKS=(
 # Map the first binary of a check command to the manifest file that signals
 # "this stack has been scaffolded." Empty string means "no manifest guard;
 # run the command and let it surface its own errors." Add entries as new
-# stacks gain support — POSIX case keeps macOS bash 3.2 happy.
+# stacks gain support.
 manifest_for() {
   case "$1" in
     pnpm|npm|yarn|bun)            echo "package.json" ;;
@@ -170,7 +170,7 @@ for entry in "${CHECKS[@]}"; do
 done
 
 # Emit decision JSON so Claude sees the report on the next turn.
-# jq is not preinstalled on macOS, Windows, or most Linux distros, and the
+# jq is not preinstalled on most Linux distros, and the
 # unguarded `jq -n` this used to be dropped the entire report when it was
 # missing: the checks ran, the hook exited 0, and Claude never learned that
 # anything failed. Fall back to python3 (already required by the ui module),

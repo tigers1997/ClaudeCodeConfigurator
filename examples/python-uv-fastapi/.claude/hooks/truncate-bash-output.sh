@@ -25,7 +25,7 @@ import json, os, sys, time
 log_dir, max_lines = sys.argv[1], int(sys.argv[2])
 
 # Bytes, not sys.stdin: the payload is UTF-8, and text-mode stdin decodes
-# with the locale (CP1252 on many Windows hosts).
+# with the locale.
 try:
     data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
 except Exception:

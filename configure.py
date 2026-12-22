@@ -40,14 +40,10 @@ except ImportError:
     print("ERROR: config_schema.py must be in the same directory as configure.py.", file=sys.stderr)
     sys.exit(2)
 
-# Windows defaults stdout/stderr to a legacy code page (cp1252 on en-US), which
-# cannot encode the arrows, em-dashes and check marks this CLI prints: the encode
-# raises UnicodeEncodeError and takes the whole run down. Python already uses
-# UTF-8 for a *real* Windows console, so this bites hardest when output is piped
-# or redirected — CI logs, `cc-configure > setup.log`, an editor terminal pane,
-# and `python3 configure.py --check`, the command CONTRIBUTING hands new
-# contributors. Retag both streams where the runtime allows it; errors="replace"
-# keeps a console that still cannot render a glyph from killing the process.
+# A locale that is not UTF-8 (LC_ALL=en_US.ISO-8859-1) cannot encode the arrows,
+# em-dashes and check marks this CLI prints: the encode raises UnicodeEncodeError
+# and takes the whole run down. errors="replace" keeps a terminal that cannot
+# render a glyph from doing the same.
 for _stream in (sys.stdout, sys.stderr):
     try:
         _stream.reconfigure(encoding="utf-8", errors="replace")
@@ -273,8 +269,13 @@ def load_config(path: Path) -> dict:
         set(raw.get("selected", default_selected())),
         raw.get("module_flags", {}),
     )
+    form_values = {**default_form_values(), **raw.get("formValues", {})}
+    if form_values.pop("hook_shell", None) == "powershell":
+        deprecations.append(
+            "hook_shell: powershell was removed with Windows support; the hooks this run "
+            "installs are bash.")
     out = {
-        "formValues": {**default_form_values(), **raw.get("formValues", {})},
+        "formValues": form_values,
         "selected": selected,
         "module_flags": module_flags,
         "persona": raw.get("persona", "custom"),
@@ -283,24 +284,6 @@ def load_config(path: Path) -> dict:
     if deprecations:
         out["_deprecations"] = deprecations
     return out
-
-
-def write_text_lf(path: Path, content: str):
-    """Write text with LF line endings on every platform.
-
-    Path.write_text() opens in text mode with newline=None, which translates
-    "\n" to os.linesep — so scaffolding from Windows wrote CRLF into every
-    generated file. That is harmless *on* Windows (Git Bash strips the CR), but
-    the shebang then carries one, and the moment that .claude/ is committed and
-    cloned on Linux or macOS every hook dies with
-    "bad interpreter: /usr/bin/env bash^M". Templates are read with universal
-    newlines, so `content` is already LF-normalized by the time it lands here.
-
-    (Path.write_text only gained a `newline` parameter in 3.10; this project's
-    floor is 3.8, hence the explicit open().)
-    """
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(content)
 
 
 def _append_managed_block(path: Path, lines: list, marker: str) -> bool:
@@ -335,13 +318,13 @@ def _append_managed_block(path: Path, lines: list, marker: str) -> bool:
 
 
 def save_config(config: dict, path: Path):
-    write_text_lf(path, json.dumps({
+    path.write_text(json.dumps({
         "schema_version": 2,
         "persona": config.get("persona", "custom"),
         "module_flags": config.get("module_flags", {}),
         "formValues": config["formValues"],
         "selected": sorted(config["selected"]),
-    }, indent=2) + "\n")
+    }, indent=2) + "\n", encoding="utf-8")
 
 
 # -----------------------------------------------------------------------------
@@ -627,27 +610,18 @@ def escape_bash_dq(s: str) -> str:
     return s
 
 
-def escape_pwsh_sq(s: str) -> str:
-    """Escape a value being interpolated into a single-quoted PowerShell
-    string. Doubling is the only escape a single-quoted string recognizes —
-    everything else, backtick included, is already literal."""
-    return s.replace("'", "''")
-
-
 # Quoting context of the template being rendered, keyed by file extension.
 # Templates with no entry (Markdown, JSON, …) substitute values verbatim.
 #
 # The escaper is chosen per FILE and applied to EVERY placeholder in it, so it
 # assumes one quoting context for the whole template: a double-quoted bash
-# literal for `.sh` ("lint|{{cmd_lint}}" in stop-run-checks.sh) and a
-# single-quoted PowerShell literal for `.ps1` (command = '{{cmd_lint}}' in
-# stop-run-checks.ps1). Today those three cmd_* placeholders, in those two
-# files, are the only placeholders any shipped shell template carries. A
-# placeholder in any other context — unquoted, inside a single-quoted bash
-# string, a here-doc, a double-quoted PowerShell string — would be mis-escaped
-# silently: a template that needs one needs its own escaper here and a
-# round-trip case in test/stop-run-checks/test-command-quoting.sh.
-SHELL_ESCAPERS = {".sh": escape_bash_dq, ".ps1": escape_pwsh_sq}
+# literal ("lint|{{cmd_lint}}" in stop-run-checks.sh). Today those three cmd_*
+# placeholders, in that file, are the only placeholders any shipped shell
+# template carries. A placeholder in any other context — unquoted, inside a
+# single-quoted string, a here-doc — would be mis-escaped silently: a template
+# that needs one needs its own escaper here and a round-trip case in
+# test/stop-run-checks/test-command-quoting.sh.
+SHELL_ESCAPERS = {".sh": escape_bash_dq}
 
 
 def substitute_placeholders(text: str, values: dict, escape=None) -> str:
@@ -788,13 +762,7 @@ def compute_merged_settings(form_values: dict, selected: set, module_flags: dict
 
     # Final pass: strip any `//`-prefixed keys at any nesting depth. Catches
     # nested doc labels / stubs that escape the shallow per-merge filters.
-    settings = _strip_doc_labels(settings)
-    # Point hook entries at the .ps1 variants when the project opted into
-    # PowerShell hooks. Per-entry, so hooks with no .ps1 sibling keep bash.
-    settings = apply_hook_shell_to_settings(
-        settings, (form_values or {}).get("hook_shell", "bash"))
-
-    return settings
+    return _strip_doc_labels(settings)
 
 
 HEAVY_INTERPRETERS = {
@@ -817,15 +785,12 @@ def _parse_version(s: str):
     return tuple(int(x) for x in m.groups())
 
 
-POWERSHELL_HOOKS_MIN_VERSION = "2.1.309"
-
-
-def check_claude_code_version(hook_shell: str = "bash") -> list:
+def check_claude_code_version() -> list:
     """Compare the installed Claude Code version against CLAUDE_CODE_COMPAT.
     Warns if below min_version (the things the templates rely on fail
     silently there) or if claude isn't on PATH. One informational line above
     tested_up_to, the version the templates are designed for. Silent when in
-    range. `hook_shell` adds the PowerShell variants' own floor."""
+    range."""
     import subprocess
     designed = CLAUDE_CODE_COMPAT["tested_up_to"]
     try:
@@ -852,12 +817,10 @@ def check_claude_code_version(hook_shell: str = "bash") -> list:
             f"installed Claude Code is {found_str}, below the supported minimum "
             f"{CLAUDE_CODE_COMPAT['min_version']}. Below it, things the templates "
             f"rely on fail silently: project skills vanish from Claude's view after "
-            f"every compaction (before 2.1.304); Windows hooks with no `shell` let "
-            f"the call through when Git Bash is missing (before 2.1.299); the "
-            f"guard hooks' onFailure field is ignored, so a guard that crashes lets "
-            f"the call through (before 2.1.295); the Workflow tool refuses a CRLF "
-            f"script (before 2.1.296). Upgrade with `claude update` (or your "
-            f"install method)."
+            f"every compaction (before 2.1.304); the Workflow tool refuses a CRLF "
+            f"script (before 2.1.296); the guard hooks' onFailure field is ignored, "
+            f"so a guard that crashes lets the call through (before 2.1.295). "
+            f"Upgrade with `claude update` (or your install method)."
         )
     elif found > max_v:
         out.append(
@@ -866,14 +829,6 @@ def check_claude_code_version(hook_shell: str = "bash") -> list:
             f"releases are expected to work; the project no longer tracks Claude "
             f"Code release by release. If something misbehaves, file an issue "
             f"naming your version."
-        )
-    if hook_shell == "powershell" and found < _parse_version(POWERSHELL_HOOKS_MIN_VERSION):
-        out.append(
-            f"--hook-shell powershell needs Claude Code {POWERSHELL_HOOKS_MIN_VERSION} "
-            f"or later (installed: {found_str}). Before it, a hook run in PowerShell "
-            f"did not block on exit code 2, and a `shell: \"powershell\"` guard let "
-            f"the call through when Git for Windows was missing — the safety hooks "
-            f"would look installed and enforce nothing."
         )
     return out
 
@@ -919,15 +874,15 @@ def find_reserved_skill_names() -> list:
 
 
 def find_mixed_wildcard_rules() -> list:
-    """Bash and PowerShell permission rules in shipped settings templates
-    (including `*.json.example`) that put a `*` before a trailing `:*`, such
-    as `Bash(az * delete:*)`. Claude Code reads `:*` as the legacy prefix
+    """Bash permission rules in shipped settings templates (including
+    `*.json.example`) that put a `*` before a trailing `:*`, such as
+    `Bash(az * delete:*)`. Claude Code reads `:*` as the legacy prefix
     form, matches the rest literally, and warns the rule will likely never
     match; a deny rule written that way let `az group delete` run. File rules
     are left alone: in a path glob such as `Read(./cache/*/sha256:*)` the
     colon is literal. Returns (source, rule) tuples."""
     import re
-    mixed = re.compile(r"^(Bash|PowerShell)\(.*\*.*:\*\)$")
+    mixed = re.compile(r"^Bash\(.*\*.*:\*\)$")
     found = []
     files = sorted(set(TEMPLATE_DIR.rglob("*.json")) | set(TEMPLATE_DIR.rglob("*.json.example")))
     for f in files:
@@ -1026,19 +981,7 @@ every matching entry.
 - `mcp/mcp.json` -> `.mcp.json`; `mcp/profiles/mcp.<name>.json` ->
   `.mcp.<name>.json` at the repo root; `mcp/servers-cookbook.md` ->
   `docs/mcp-servers.md`; `mcp/claude-ctx.sh` -> `claude-ctx` (executable).
-- Hook scripts are written executable, and with LF endings on every platform.
-
-## PowerShell hook variants
-
-Six hooks ship a `.ps1` sibling next to the `.sh`:
-`block-dangerous-bash`, `scan-secrets`, `format-on-write`, `stop-run-checks`,
-`pre-compact-snapshot` and `microbit-enforcer`. They are not listed above
-because they are not separate module paths: `--hook-shell powershell` swaps a
-`.sh` for its `.ps1` sibling by name at scaffold time and sets
-`"shell": "powershell"` on those hook entries only. Hooks with no sibling stay
-bash. Shipped `.ps1` files must be ASCII and BOM-free -- PowerShell 5.1 reads
-them as ANSI, so a stray em-dash can terminate a string and break parsing.
-`--check` enforces both that and the `.sh` pairing.
+- Hook scripts are written executable.
 """
 
 
@@ -1235,44 +1178,6 @@ def _js_meta_block(text: str) -> str:
     return ""
 
 
-def _find_bash():
-    """Return a bash that can actually execute, or None.
-
-    shutil.which("bash") is not enough on Windows. The GitHub windows-latest
-    image ships the WSL launcher (System32/bash.exe) ahead of Git Bash on PATH,
-    and with no distro installed it exits non-zero writing *nothing* to stderr.
-    `bash -n` then reported every shipped .sh as a syntax error with a blank
-    message, while passing on a dev box where Git Bash wins PATH. So each
-    candidate is validated by actually running it, with Git Bash's own binary as
-    the fallback. Forward slashes throughout: Windows accepts them, and they keep
-    this list free of escaping. CC_BASH overrides the search.
-    """
-    import subprocess
-
-    candidates = []
-    override = os.environ.get("CC_BASH")
-    if override:
-        candidates.append(override)
-    found = shutil.which("bash")
-    if found:
-        candidates.append(found)
-    if os.name == "nt":
-        candidates += [
-            "C:/Program Files/Git/bin/bash.exe",
-            "C:/Program Files/Git/usr/bin/bash.exe",
-            "C:/Program Files (x86)/Git/bin/bash.exe",
-        ]
-    for cand in candidates:
-        try:
-            probe = subprocess.run([cand, "-c", "exit 0"],
-                                   capture_output=True, timeout=10)
-        except (OSError, subprocess.SubprocessError):
-            continue
-        if probe.returncode == 0:
-            return cand
-    return None
-
-
 def run_check() -> int:
     """Static validation of the shipped templates + MODULES registry.
     Exit 0 if everything is fine, 1 with a per-issue summary otherwise.
@@ -1403,18 +1308,15 @@ def run_check() -> int:
                 err(f"PERSONAS[{pname}]", f"module_flags references unknown module: {flag_module}")
 
     # --- 3. Static file checks: walk templates/ once ---
-    bash_bin = _find_bash()
+    bash_bin = shutil.which("bash")
     if bash_bin is None:
         warn("templates/**/*.sh",
-             "no working bash found — shell syntax validation skipped. "
-             "Set CC_BASH to a bash binary to enable it.")
+             "no bash on PATH — shell syntax validation skipped.")
     for f in sorted(TEMPLATE_DIR.rglob("*")):
         if not f.is_file():
             continue
         rel = f.relative_to(TEMPLATE_DIR)
-        # as_posix(): keep --check output identical on every platform,
-        # instead of "templates/safety\hooks\x.sh" on Windows.
-        src = f"templates/{rel.as_posix()}"
+        src = f"templates/{rel}"
 
         if f.suffix == ".json":
             try:
@@ -1430,12 +1332,9 @@ def run_check() -> int:
             try:
                 result = sp.run([bash_bin, "-n", str(f)], capture_output=True, text=True, timeout=5)
                 if result.returncode != 0:
-                    detail = result.stderr.strip()
-                    # bash prefixes each diagnostic with the path we handed it.
-                    # `src` already names the file, and on Windows that echo is a
-                    # noisy absolute path — strip it so output matches everywhere.
-                    for form in (str(f), f.as_posix()):
-                        detail = detail.replace(form + ": ", "")
+                    # bash prefixes each diagnostic with the absolute path we
+                    # handed it; `src` already names the file.
+                    detail = result.stderr.strip().replace(f"{f}: ", "")
                     err(src, f"bash syntax error: {detail}")
             except (FileNotFoundError, sp.TimeoutExpired) as e:
                 err(src, f"could not run bash -n: {e}")
@@ -1514,31 +1413,6 @@ def run_check() -> int:
             if f"include {pat}" not in text:
                 err(f"templates/{skill_rel}", f"missing required pattern include: {pat}")
 
-    # --- 4a. PowerShell hooks stay ASCII, and pair with a .sh sibling ---
-    # Windows PowerShell 5.1 — still the default on Windows — reads .ps1 as the
-    # system ANSI code page unless the file has a BOM. A UTF-8 em-dash then
-    # decodes to a cp1252 smart quote, which PowerShell accepts as a string
-    # delimiter: the string terminates mid-line and the file fails to parse.
-    # Cheaper to stay ASCII than to ship BOMs, so this is enforced rather than
-    # remembered. (Caught the hard way while porting microbit-enforcer.)
-    for f in sorted(TEMPLATE_DIR.rglob("*.ps1")):
-        rel = f.relative_to(TEMPLATE_DIR)
-        blob = f.read_bytes()
-        if blob.startswith(b"\xef\xbb\xbf"):
-            err(f"templates/{rel}", "PowerShell script starts with a UTF-8 BOM — "
-                                    "keep shipped .ps1 ASCII and BOM-free")
-        non_ascii = sorted({b for b in blob if b > 127})
-        if non_ascii:
-            err(f"templates/{rel}",
-                "PowerShell script contains non-ASCII bytes "
-                f"({', '.join(hex(b) for b in non_ascii[:6])}) — PowerShell 5.1 reads "
-                ".ps1 as ANSI, so these can silently break parsing")
-        sibling = f.with_suffix(".sh")
-        if not sibling.exists():
-            err(f"templates/{rel}",
-                "PowerShell hook has no .sh sibling — --hook-shell swaps .sh for "
-                ".ps1 by name, so an orphan .ps1 is never installed")
-
     # --- 4b. Dynamic-workflow scripts declare a usable meta block ---
     # The runtime rejects a script whose `meta` isn't a pure literal with name +
     # description, and a broken workflow fails at invocation time rather than at
@@ -1599,7 +1473,7 @@ def run_check() -> int:
 
     # --- 5. Generated index is current ---
     if INDEX_PATH.exists():
-        if INDEX_PATH.read_text(encoding="utf-8").replace("\r\n", "\n") != render_template_index():
+        if INDEX_PATH.read_text(encoding="utf-8") != render_template_index():
             err("templates/INDEX.md",
                 "out of date — regenerate with `python3 configure.py --write-index`")
     else:
@@ -2035,7 +1909,7 @@ def write_cc_manifest(target_dir: Path, version: str, form_values: dict = None) 
     claude_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = claude_dir / ".cc-manifest.json"
     tmp = manifest_path.with_suffix(".json.tmp")
-    write_text_lf(tmp, json.dumps(payload, indent=2) + "\n")
+    tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     tmp.replace(manifest_path)
     return (True, None)
 
@@ -2336,14 +2210,11 @@ def _merge_hook_groups(existing_groups, new_groups):
     # matchers pattern (the mcp drift-check ships under both `startup` and
     # `resume`) and never touches a user's own command (absent from new_groups).
     new_matchers = {}
-    new_shell = {}
     new_fields = {}  # command -> {"onFailure": ..., "timeout": ...} as shipped now
     for ng in new_groups:
         for c in _hook_commands(ng):
             new_matchers.setdefault(c, set()).add(ng.get("matcher"))
         for h in ng.get("hooks", []) or []:
-            if isinstance(h, dict) and h.get("command") and h.get("shell"):
-                new_shell[h["command"]] = h["shell"]
             if isinstance(h, dict) and h.get("command"):
                 new_fields[h["command"]] = {
                     k: h[k] for k in ("onFailure", "timeout") if k in h}
@@ -2359,20 +2230,9 @@ def _merge_hook_groups(existing_groups, new_groups):
             ]
     out = [g for g in out if g.get("hooks")]
 
-    # Field backfill (v2.8.0): the configurator started declaring `shell` on
-    # its command hooks (Windows: resolve Git Bash instead of PowerShell). The
-    # command-keyed union above keeps the user's existing entry, so copy the
-    # key onto configurator-owned entries that predate it. Never touches a
-    # user's own commands (absent from new_groups) or an explicit shell choice.
-    for g in out:
-        for h in g.get("hooks", []) or []:
-            if (isinstance(h, dict) and h.get("command") in new_shell
-                    and "shell" not in h):
-                h["shell"] = new_shell[h["command"]]
-
     # Fail-closed backfill (freeze at 2.1.310): the PreToolUse guards now ship
     # `onFailure: "block"` (CC 2.1.295+) and the microbit enforcer's timeout
-    # moved 5 -> 10 s so a cold Git Bash start cannot trip the block. Copy
+    # moved 5 -> 10 s so a slow start cannot trip the block. Copy
     # `onFailure` onto configurator-owned entries that predate it, and raise a
     # timeout only when it still holds the value a prior release shipped — a
     # timeout the user tuned is a customization and stays (see docstring).
@@ -2383,11 +2243,8 @@ def _merge_hook_groups(existing_groups, new_groups):
             fields = new_fields[h["command"]]
             if "onFailure" in fields and "onFailure" not in h:
                 h["onFailure"] = fields["onFailure"]
-            stem = str(h["command"]).rsplit("/", 1)[-1]
-            for ext in (".sh", ".ps1"):
-                if stem.endswith(ext):
-                    stem = stem[:-len(ext)]
-            prior = PRIOR_SHIPPED_HOOK_TIMEOUTS.get(stem, ())
+            script = str(h["command"]).rsplit("/", 1)[-1]
+            prior = PRIOR_SHIPPED_HOOK_TIMEOUTS.get(script, ())
             if ("timeout" in fields and h.get("timeout") in prior
                     and fields["timeout"] > h["timeout"]):
                 h["timeout"] = fields["timeout"]
@@ -2437,11 +2294,60 @@ RETIRED_PROJECT_AUTOMODE = {
     "hard_deny": ["Running executable files", "Writing to system directories"],
 }
 RETIRED_DENY_RULES = ("Write(.env)", "Write(.env.*)")
-# Hook timeouts a prior release shipped, by script stem. A retrofit raises a
+# Until 2026-12-22 `--hook-shell powershell` installed these six hooks as .ps1
+# files. Such an entry cannot start on Linux, and the guards among them fail
+# closed, so in a project moved into WSL every Bash call and edit is refused. A
+# re-run switches the entries to bash.
+RETIRED_PS1_HOOKS = ("block-dangerous-bash", "scan-secrets", "format-on-write",
+                     "stop-run-checks", "pre-compact-snapshot", "microbit-enforcer")
+# Hook timeouts a prior release shipped, by script name. A retrofit raises a
 # timeout only when the project still holds one of these exact values, so the
 # microbit enforcer's 5 s (every release before the freeze) becomes today's
 # 10 s while a user's own 7 s stays put.
-PRIOR_SHIPPED_HOOK_TIMEOUTS = {"microbit-enforcer": (5,)}
+PRIOR_SHIPPED_HOOK_TIMEOUTS = {"microbit-enforcer.sh": (5,)}
+
+
+def _retired_ps1_command(cmd: str):
+    """What `--hook-shell powershell` wrote in place of the bash command `cmd`,
+    or None for a hook that stayed bash."""
+    root = '"$env:CLAUDE_PROJECT_DIR\\.claude\\'
+    stem = cmd.rsplit("/", 1)[-1][:-3]
+    if cmd.endswith(".sh") and stem in RETIRED_PS1_HOOKS:
+        return ("powershell -NoProfile -ExecutionPolicy Bypass -File "
+                f'{root}hooks\\{stem}.ps1"; exit $LASTEXITCODE')
+    if cmd.startswith("rm -f ") and "/.claude/.frozen" in cmd:  # clears the markers
+        return ("Remove-Item -Force -ErrorAction SilentlyContinue "
+                + ",".join(f'{root}{m}"' for m in (".frozen", ".guarded", ".careful")))
+    return None
+
+
+def _switch_retired_ps1_hooks(hooks: dict, new_hooks: dict):
+    """Point the retired PowerShell entries in a settings `hooks` object at the
+    bash command `new_hooks` ships for the same hook. Only the exact command a
+    prior release wrote is switched, and a timeout the user set stays. An entry
+    whose module this run does not install is left alone: dropping it could take
+    a guard away. Returns (hooks, the bash commands switched to)."""
+    hooks, switched = json.loads(json.dumps(hooks)), []
+    for event, new_groups in new_hooks.items():
+        to_bash = {_retired_ps1_command(c): c for g in new_groups for c in _hook_commands(g)}
+        groups = [g for g in hooks.get(event) or []
+                  if isinstance(g, dict) and isinstance(g.get("hooks"), list)]
+        for g in groups:
+            kept = []
+            for h in g["hooks"]:
+                old = h.get("command") if isinstance(h, dict) else None
+                bash = to_bash.get(old) if isinstance(old, str) else None
+                if bash:
+                    switched.append(bash)
+                    # Both entries are there after a switch back to bash: keep one.
+                    if any(bash in _hook_commands(o) for o in groups
+                           if o.get("matcher") == g.get("matcher")):
+                        continue
+                    h["command"] = bash
+                    h.pop("shell", None)
+                kept.append(h)
+            g["hooks"] = kept
+    return hooks, switched
 
 
 def deep_merge_settings(existing: dict, new: dict):
@@ -2468,7 +2374,8 @@ def deep_merge_settings(existing: dict, new: dict):
         a command is only appended when absent from every same-matcher group,
         so a different command or a tweaked timeout under the same matcher is
         preserved. Exact whole-group duplicates from the pre-fix N+1 bug are
-        still collapsed (self-heal).
+        still collapsed (self-heal). PowerShell entries a prior release wrote
+        are switched to bash first (_switch_retired_ps1_hooks).
       - env: dict merge with existing keys winning on collision (preserves
         user's deliberate overrides).
       - statusLine, model: preserve existing if set; otherwise use new.
@@ -2480,6 +2387,7 @@ def deep_merge_settings(existing: dict, new: dict):
     out = dict(existing)
     counts = {"perms_added": 0, "hook_groups_added": 0, "hook_cmds_added": 0, "env_added": 0,
               "retired": 0}
+    switched = []
 
     if out.get("autoMode") == RETIRED_PROJECT_AUTOMODE:
         del out["autoMode"]
@@ -2515,7 +2423,7 @@ def deep_merge_settings(existing: dict, new: dict):
         out["permissions"] = out_perms
 
     if "hooks" in new:
-        out_hooks = dict(out.get("hooks", {}))
+        out_hooks, switched = _switch_retired_ps1_hooks(dict(out.get("hooks", {})), new["hooks"])
         for event, new_groups in new["hooks"].items():
             existing_groups = out_hooks.get(event, [])
             merged, g_added, c_added = _merge_hook_groups(existing_groups, new_groups)
@@ -2546,7 +2454,12 @@ def deep_merge_settings(existing: dict, new: dict):
            f"{counts['env_added']} env var(s)")
     if counts["retired"]:
         msg += (f"; removed {counts['retired']} retired configurator default(s) "
-                "(project-scope autoMode / Write(.env*) deny rules)")
+                "(project-scope autoMode, Write(.env*) deny rules)")
+    if switched:
+        files = sorted({c.rsplit("/", 1)[-1][:-3] + ".ps1" for c in switched if c.endswith(".sh")})
+        msg += (f"; switched {len(switched)} PowerShell hook(s) to bash; the shipped hooks no longer "
+                f"use these files in .claude/hooks/: {', '.join(files)} (carry over any change "
+                "of yours before deleting them)")
     if counts.get("mode"):
         msg += "; " + counts["mode"]
     return out, msg
@@ -2585,7 +2498,7 @@ def difference_from(dest: Path, f: dict):
         if f.get("executable"):
             if dest.read_bytes() != f["content"].encode("utf-8"):
                 return "line endings only: yours has CRLF"
-            if os.name != "nt" and not dest.stat().st_mode & stat.S_IXUSR:
+            if not dest.stat().st_mode & stat.S_IXUSR:
                 return "execute bit only: yours is not executable"
     except (OSError, UnicodeDecodeError):
         return "content"
@@ -2744,7 +2657,7 @@ def apply_claudemd_strategy(files, target_dir, strategy, dry_run=False):
             staged = target_dir / ".claude-retrofit" / "incoming" / "CLAUDE.md"
             if not dry_run:
                 staged.parent.mkdir(parents=True, exist_ok=True)
-                write_text_lf(staged, f["content"])
+                staged.write_text(f["content"], encoding="utf-8")
             collision_entry = {
                 "target": "CLAUDE.md",
                 "action": "skip",
@@ -2820,7 +2733,7 @@ def apply_file_collision_strategy(files, target_dir, strategy, dry_run=False):
             staged = incoming_dir / target
             if not dry_run:
                 staged.parent.mkdir(parents=True, exist_ok=True)
-                write_text_lf(staged, f["content"])
+                staged.write_text(f["content"], encoding="utf-8")
                 if f.get("executable"):
                     staged.chmod(staged.stat().st_mode | _stat.S_IXUSR | _stat.S_IXGRP | _stat.S_IXOTH)
             report.append({
@@ -2883,7 +2796,7 @@ def clear_settled_stagings(target_dir, settled, dry_run=False):
                 if not any(root.iterdir()):
                     root.rmdir()
         except OSError:
-            continue  # e.g. open in an editor on Windows; the next run retries
+            continue  # e.g. a folder we may not write to; the next run retries
     return removed
 
 
@@ -2967,7 +2880,7 @@ def write_retrofit_report(target_dir, structured_merges, collision_report, notes
         lines.append(f"{'4' if skipped else '1'}. The renamed entries are usable immediately. If you decide you want ours as the canonical, rename the existing file out of the way and rename the `-cc` version into place.")
     lines.append("")
     lines.append("Run `claude` in this project and invoke `/retrofit` to walk this report interactively — the skill ships under `.claude/skills/retrofit/` (or staged at `.claude-retrofit/incoming/.claude/skills/retrofit/SKILL.md` if it collided).")
-    write_text_lf(path, "\n".join(lines))
+    path.write_text("\n".join(lines), encoding="utf-8")
     return ".claude-retrofit/REPORT.md"
 
 
@@ -3057,110 +2970,9 @@ def compute_mcp_json(form_values: dict) -> str:
     return json.dumps({"mcpServers": servers}, indent=2) + "\n"
 
 
-# --- PowerShell hook variants -------------------------------------------------
-# A handful of hooks ship a .ps1 sibling next to the .sh, for Windows machines
-# with no Git Bash (where `shell: "bash"` has nothing to resolve to). Selected
-# with --hook-shell powershell; hooks without a sibling stay bash and are listed
-# in the README as such, because they are Linux/macOS-shaped anyway
-# (apt/brew probing, jq-driven drift diffing).
-#
-# The SessionStart marker-clear isn't a script — it's an inline `rm -f ... ||
-# true`, which is not valid PowerShell — so it gets an explicit translation.
-POWERSHELL_INLINE_COMMANDS = {
-    'rm -f "$CLAUDE_PROJECT_DIR"/.claude/.frozen "$CLAUDE_PROJECT_DIR"/.claude/.guarded '
-    '"$CLAUDE_PROJECT_DIR"/.claude/.careful || true':
-        'Remove-Item -Force -ErrorAction SilentlyContinue '
-        '"$env:CLAUDE_PROJECT_DIR\\.claude\\.frozen",'
-        '"$env:CLAUDE_PROJECT_DIR\\.claude\\.guarded",'
-        '"$env:CLAUDE_PROJECT_DIR\\.claude\\.careful"',
-}
-
-
-def powershell_hook_stems() -> set:
-    """Basenames of hooks that ship a .ps1 sibling."""
-    return {p.stem for p in TEMPLATE_DIR.rglob("*.ps1")}
-
-
-def swap_hook_shell(rel: str, hook_shell: str) -> str:
-    """Return the template path to actually install for `rel`.
-
-    Under --hook-shell powershell, a .sh with a .ps1 sibling installs the .ps1;
-    everything else is unchanged.
-    """
-    if hook_shell != "powershell" or not rel.endswith(".sh"):
-        return rel
-    candidate = rel[:-3] + ".ps1"
-    return candidate if (TEMPLATE_DIR / candidate).exists() else rel
-
-
-def apply_hook_shell_to_settings(settings: dict, hook_shell: str) -> dict:
-    """Point hook entries at the .ps1 variants and flip `shell` to powershell.
-
-    Only touches commands whose hook has a .ps1 sibling (plus the inline
-    marker-clear), so a mixed project keeps `shell: "bash"` on the hooks that
-    are still bash — Claude Code honors the key per entry.
-    """
-    if hook_shell != "powershell":
-        return settings
-    stems = powershell_hook_stems()
-    hooks = settings.get("hooks")
-    if not isinstance(hooks, dict):
-        return settings
-    for groups in hooks.values():
-        if not isinstance(groups, list):
-            continue
-        for group in groups:
-            for h in (group.get("hooks") or []):
-                if not isinstance(h, dict):
-                    continue
-                cmd = h.get("command")
-                if not isinstance(cmd, str):
-                    continue
-                if cmd in POWERSHELL_INLINE_COMMANDS:
-                    h["command"] = POWERSHELL_INLINE_COMMANDS[cmd]
-                    h["shell"] = "powershell"
-                    continue
-                if not cmd.endswith(".sh"):
-                    continue
-                stem = cmd.rsplit("/", 1)[-1][:-3]
-                if stem in stems:
-                    h["command"] = powershell_hook_command(stem)
-                    h["shell"] = "powershell"
-    return settings
-
-
-def powershell_hook_command(stem: str) -> str:
-    """Build the command string for a .ps1 hook.
-
-    Windows ships with the execution policy set to Restricted for scripts, so
-    naming the .ps1 directly fails with "running scripts is disabled on this
-    system" — a silent, machine-dependent break of exactly the kind this hook
-    set exists to avoid. Spawning a child PowerShell with -ExecutionPolicy
-    Bypass makes the hook work on a default Windows box without changing the
-    machine's policy: the bypass applies only to this process running a script
-    the user installed deliberately.
-
-    Costs one extra process per invocation. A user who would rather not pay
-    that on PreToolUse can run
-
-        Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-
-    once and simplify the command to the bare path.
-    """
-    # `; exit $LASTEXITCODE` is load-bearing: a wrapping `powershell -Command`
-    # collapses any non-zero child exit to 1, which would turn a PreToolUse
-    # BLOCK (exit 2) into a mere non-blocking error. Measured on Windows:
-    # without it the block signal is lost; with it, exit 2 survives both a
-    # direct -File invocation and a -Command wrapper.
-    return ('powershell -NoProfile -ExecutionPolicy Bypass -File '
-            f'"$env:CLAUDE_PROJECT_DIR\\.claude\\hooks\\{stem}.ps1"'
-            '; exit $LASTEXITCODE')
-
-
 def collect_files(form_values: dict, selected: set, module_flags: dict = None) -> tuple:
     if module_flags is None:
         module_flags = {}
-    hook_shell = (form_values or {}).get("hook_shell", "bash")
     files = []
     gitignore_lines = []
     gitattributes_lines = []
@@ -3197,7 +3009,6 @@ def collect_files(form_values: dict, selected: set, module_flags: dict = None) -
             if fp is not None:
                 filter_for_module = set(fp)
         for rel in m["paths"]:
-            rel = swap_hook_shell(rel, hook_shell)
             if filter_for_module is not None and rel not in filter_for_module:
                 continue
             tgt = target_path_for(rel)
@@ -3222,7 +3033,6 @@ def collect_files(form_values: dict, selected: set, module_flags: dict = None) -
         for flag_name, flag_def in m.get("flags", {}).items():
             selected_value = module_flags.get(m["id"], {}).get(flag_name, flag_def["default"])
             for rel in flag_def.get("extraPaths", {}).get(selected_value, []):
-                rel = swap_hook_shell(rel, hook_shell)
                 tgt = target_path_for(rel)
                 if not tgt:
                     continue
@@ -3286,7 +3096,7 @@ def apply_files(files, gitignore_lines, gitattributes_lines, target_dir: Path,
             shutil.copy2(dest, bak)
             backed_up.append(str(bak.relative_to(target_dir)))
         dest.parent.mkdir(parents=True, exist_ok=True)
-        write_text_lf(dest, f["content"])
+        dest.write_text(f["content"], encoding="utf-8")
         if f["executable"]:
             mode = dest.stat().st_mode
             dest.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -3854,12 +3664,6 @@ def parse_args():
                    help="Static validation of templates + MODULES registry (CI-friendly). "
                         "Exits 0 on clean, 1 with a per-issue summary otherwise. "
                         "Skips all other processing — no scaffolding, no prompts.")
-    p.add_argument("--hook-shell", choices=["bash", "powershell"], default=None,
-                   help="Language for the scaffolded hook scripts. Default bash. "
-                        "powershell installs the .ps1 variants (and sets "
-                        "shell: \"powershell\" on those entries) for Windows "
-                        "machines without Git Bash; hooks with no .ps1 sibling "
-                        "stay bash.")
     p.add_argument("--write-index", action="store_true",
                    help="Regenerate templates/INDEX.md from MODULES (maintainer tool). "
                         "--check fails when the committed index and this output disagree.")
@@ -3964,11 +3768,22 @@ def cmd_whats_new(target_dir):
     return 0
 
 
+def require_linux():
+    """Stop before touching anything on macOS or native Windows, which lost
+    support on 2026-12-22. WSL reports itself as Linux."""
+    if sys.platform != "linux":
+        print(bold(red("[ ERROR ]")),
+              "cc-configure runs on Linux only (WSL included). Commit 29c62c4 is the "
+              "last one that supports macOS and Windows.", file=sys.stderr)
+        sys.exit(2)
+
+
 def main():
     args = parse_args()
+    require_linux()
     # --check short-circuits everything else: no scaffolding, no target dir creation.
     if args.write_index:
-        write_text_lf(INDEX_PATH, render_template_index())
+        INDEX_PATH.write_text(render_template_index(), encoding="utf-8")
         print(green(f"wrote {INDEX_PATH.relative_to(REPO_ROOT)}"))
         return
     if args.check:
@@ -4087,11 +3902,6 @@ def main():
             sys.exit(2)
         initial["selected"] = apply_harnesses(initial.get("selected", set()), harness_arg)
 
-    # --hook-shell is a scaffold-shaping answer, so it lives in formValues and
-    # persists to .claude-config.json like the rest of the intake.
-    if args.hook_shell:
-        initial.setdefault("formValues", {})["hook_shell"] = args.hook_shell
-
     # --- interactive if needed ---
     # --yes / --config / --modules / --persona / --preset / --save-config-only:
     # skip interactive entirely (preserves v1 non-interactive paths).
@@ -4139,8 +3949,7 @@ def main():
 
     # Pre-flight: surface version mismatches, schema drift, heavy hooks,
     # and module prerequisites before writing any files.
-    version_warnings = check_claude_code_version(
-        config["formValues"].get("hook_shell", "bash"))
+    version_warnings = check_claude_code_version()
     if version_warnings:
         print()
         print(bold(yellow("[ VERSION WARNINGS ]")))
@@ -4338,7 +4147,7 @@ def main():
         )
     if initial.get("_deprecations"):
         next_steps.append(
-            "Legacy flags used — see [ DEPRECATED ] above for the v3.0 migration."
+            "Legacy flags or settings used — see [ DEPRECATED ] above."
         )
     if gained:
         next_steps.append(

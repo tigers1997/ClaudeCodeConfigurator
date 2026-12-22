@@ -38,7 +38,7 @@ The workflow fails fast with a clear error when the secret is missing, or when t
 
 ## Limits
 
-- **Runners.** GitHub-hosted Ubuntu. The Codex action has no supported sandbox on Windows runners. On a self-hosted runner, `drop-sudo` changes the runner for the rest of the job, so use ephemeral runners.
+- **Runners.** GitHub-hosted Ubuntu. On a self-hosted runner, `drop-sudo` changes the runner for the rest of the job, so use ephemeral runners.
 - **Azure and Foundry.** The action documents Azure OpenAI (`responses-api-endpoint`); Foundry is not named in its docs, though the endpoint shape is the same. Entra ID sign-in is not available for Codex, so the key is an API key. See the Foundry caveat in `docs/codex-setup.md`.
 - **Codex version.** The action installs the latest Codex unless you set its `codex-version` input, and `permission-profile` needs Codex 0.138.0 or later. Pin a version you have tested if you need stable behavior.
 - **Not a gate.** Making this a required check would give a model veto power over merges. If you do it anyway, make sure a human can override it.
