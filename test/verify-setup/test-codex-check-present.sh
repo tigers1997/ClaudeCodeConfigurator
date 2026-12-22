@@ -30,6 +30,6 @@ trap 'rm -rf "$tmp"' EXIT
 python3 configure.py --persona solo-newer --yes --dir "$tmp" >/dev/null
 rendered="$tmp/.claude/skills/verify-setup/SKILL.md"
 grep -q '^### 19\. Codex setup (user scope)$' "$rendered" || { echo "FAIL: rendered verify-setup lacks check 19"; exit 1; }
-grep -E '^allowed-tools:' "$rendered" | grep -q 'codex' && { echo "FAIL: verify-setup gained a codex Bash permission"; exit 1; }
+grep -qE '^allowed-tools:.*codex' "$rendered" && { echo "FAIL: verify-setup gained a codex Bash permission"; exit 1; }
 
 echo "PASS: verify-setup check 19 (Codex setup) anchors are present and add no tool permission"

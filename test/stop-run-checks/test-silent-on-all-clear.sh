@@ -59,11 +59,11 @@ out=$(cd "$red" && echo '{}' | bash .claude/hooks/stop-run-checks.sh); status=$?
 if [ "$status" -ne 0 ]; then
     echo "FAIL: failing run exited $status, expected 0 (hook must never block)"; exit 1
 fi
-printf '%s' "$out" | grep -q 'hookSpecificOutput' \
+grep -q 'hookSpecificOutput' <<<"$out" \
     || { echo "FAIL: failing run emitted no report:"; printf '%s\n' "$out"; exit 1; }
-printf '%s' "$out" | grep -q 'lint: FAIL (exit 3)' \
+grep -q 'lint: FAIL (exit 3)' <<<"$out" \
     || { echo "FAIL: report missing the FAIL line:"; printf '%s\n' "$out"; exit 1; }
-printf '%s' "$out" | grep -q 'boom-detail' \
+grep -q 'boom-detail' <<<"$out" \
     || { echo "FAIL: report dropped the command's output:"; printf '%s\n' "$out"; exit 1; }
 echo "  bash OK: failure still reports (FAIL line + command output)"
 
@@ -81,7 +81,7 @@ PY
 mkdir -p "$mixed"
 python3 configure.py --config "$tmp/case.json" --yes --dir "$mixed" >/dev/null
 out=$(cd "$mixed" && echo '{}' | bash .claude/hooks/stop-run-checks.sh)
-printf '%s' "$out" | grep -q 'typecheck: OK' \
+grep -q 'typecheck: OK' <<<"$out" \
     || { echo "FAIL: passing lines dropped from a report that has a failure:"; printf '%s\n' "$out"; exit 1; }
 echo "  bash OK: passing lines ride along with the failure"
 
@@ -90,18 +90,18 @@ out=$(cd "$red" && echo '{"stop_hook_active": true}' | bash .claude/hooks/stop-r
 if [ "$status" -ne 0 ]; then
     echo "FAIL: continued-stop failing run exited $status, expected 0 (hook must never block)"; exit 1
 fi
-printf '%s' "$out" | grep -q '"systemMessage"' \
+grep -q '"systemMessage"' <<<"$out" \
     || { echo "FAIL: continued-stop failure emitted no systemMessage:"; printf '%s\n' "$out"; exit 1; }
-if printf '%s' "$out" | grep -q 'additionalContext'; then
+if grep -q 'additionalContext' <<<"$out"; then
     echo "FAIL: continued-stop failure emitted additionalContext (would continue the turn again):"
     printf '%s\n' "$out"; exit 1
 fi
-printf '%s' "$out" | grep -q 'lint: FAIL (exit 3)' \
+grep -q 'lint: FAIL (exit 3)' <<<"$out" \
     || { echo "FAIL: systemMessage dropped the FAIL line:"; printf '%s\n' "$out"; exit 1; }
 echo "  bash OK: still-red on a hook-continued stop warns the user, no second continuation"
 
 out=$(cd "$red" && echo '{"stop_hook_active": false}' | bash .claude/hooks/stop-run-checks.sh)
-printf '%s' "$out" | grep -q 'additionalContext' \
+grep -q 'additionalContext' <<<"$out" \
     || { echo "FAIL: first-stop failure (explicit stop_hook_active=false) did not continue the turn:"; printf '%s\n' "$out"; exit 1; }
 echo "  bash OK: explicit stop_hook_active=false still reports via additionalContext"
 

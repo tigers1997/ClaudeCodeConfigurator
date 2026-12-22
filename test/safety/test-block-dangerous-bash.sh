@@ -10,7 +10,7 @@ set -euo pipefail
 
 HOOK=templates/safety/hooks/block-dangerous-bash.sh
 
-# Each of these wipes a home/root tree and MUST be blocked (hook exits non-zero).
+# Each of these wipes a home/root tree and MUST be blocked (hook exits 2).
 SHOULD_BLOCK=(
   'rm -rf ~'            # bare home (already covered)
   'rm -rf ~/'          # home + trailing slash (the 2.1.154 bypass)
@@ -30,44 +30,38 @@ SHOULD_ALLOW=(
   'rm -rf node_modules'
 )
 
+# The hook's exit code for a command. Only 2 blocks: Claude Code reads any other
+# failure as a hook that broke.
+verdict() {
+  local rc=0
+  printf '%s' "$1" \
+    | python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))' \
+    | bash "$HOOK" >/dev/null 2>&1 || rc=$?
+  echo "$rc"
+}
+
 fail=0
-
-for cmd in "${SHOULD_BLOCK[@]}"; do
-  payload=$(printf '%s' "$cmd" | python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))')
-  if printf '%s' "$payload" | bash "$HOOK" >/dev/null 2>&1; then
-    echo "FAIL: should have blocked: $cmd"; fail=1
-  fi
-done
-
-for cmd in "${SHOULD_ALLOW[@]}"; do
-  payload=$(printf '%s' "$cmd" | python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))')
-  if ! printf '%s' "$payload" | bash "$HOOK" >/dev/null 2>&1; then
-    echo "FAIL: should have allowed: $cmd"; fail=1
-  fi
-done
+expect() { # EXIT_CODE COMMAND WHAT
+  local rc; rc=$(verdict "$2")
+  [ "$rc" = "$1" ] || { echo "FAIL: exit $rc instead of $1 for $3"; fail=1; }
+}
 
 # A dangerous line can be followed by any amount of other text. `printf | grep -q`
 # under pipefail missed it once more text followed than a pipe holds.
 more=$(printf 'echo step %s\n' {1..30000})
 for cmd in "${SHOULD_BLOCK[@]}"; do
-  payload=$(printf '%s\n%s' "$cmd" "$more" | python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))')
-  if printf '%s' "$payload" | bash "$HOOK" >/dev/null 2>&1; then
-    echo "FAIL: should have blocked, with more text after it: $cmd"; fail=1
-  fi
+  expect 2 "$cmd" "$cmd"
+  expect 2 "$cmd"$'\n'"$more" "$cmd with more text after it"
 done
-payload=$(printf '%s' "$more" | python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))')
-if ! printf '%s' "$payload" | bash "$HOOK" >/dev/null 2>&1; then
-  echo "FAIL: should have allowed a long harmless command"; fail=1
-fi
+for cmd in "${SHOULD_ALLOW[@]}"; do expect 0 "$cmd" "$cmd"; done
+expect 0 "$more" "a long harmless command"
 
 # A grep that fails has not cleared the command, even if it printed a count of 0.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 printf '#!/usr/bin/env bash\necho 0\nexit 2\n' > "$tmp/grep"
 chmod +x "$tmp/grep"
-if printf '%s' '{"tool_input":{"command":"ls"}}' | PATH="$tmp:$PATH" bash "$HOOK" >/dev/null 2>&1; then
-  echo "FAIL: a failing grep passed for 'no match'"; fail=1
-fi
+PATH="$tmp:$PATH" expect 2 ls "a grep that fails"
 
 if [ "$fail" -ne 0 ]; then
   echo "FAIL: block-dangerous-bash let through or blocked the wrong commands"; exit 1

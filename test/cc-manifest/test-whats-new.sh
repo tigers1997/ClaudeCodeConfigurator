@@ -12,13 +12,13 @@ trap "rm -rf $tmp" EXIT
 # A: freshly scaffolded by the current build -> same SHA -> "Up to date".
 python3 configure.py --persona solo-experienced --yes --dir "$tmp/a" >/dev/null 2>&1
 out=$(python3 configure.py --whats-new --dir "$tmp/a" 2>&1)
-echo "$out" | grep -q "Up to date" \
+grep -q "Up to date" <<<"$out" \
     || { echo "FAIL: A expected 'Up to date'"; echo "$out"; exit 1; }
 
 # B: no manifest -> graceful message, exit 0, and NOTHING written (read-only).
 mkdir -p "$tmp/b"
 out=$(python3 configure.py --whats-new --dir "$tmp/b" 2>&1)
-echo "$out" | grep -q "No .claude/.cc-manifest.json" \
+grep -q "No .claude/.cc-manifest.json" <<<"$out" \
     || { echo "FAIL: B expected no-manifest message"; echo "$out"; exit 1; }
 [ ! -e "$tmp/b/.claude" ] || { echo "FAIL: B created .claude/ (not read-only)"; exit 1; }
 [ ! -e "$tmp/b/.claude-config.json" ] || { echo "FAIL: B wrote .claude-config.json (not read-only)"; exit 1; }
@@ -30,9 +30,9 @@ echo "$out" | grep -q "No .claude/.cc-manifest.json" \
 python3 configure.py --persona solo-experienced --yes --dir "$tmp/c" >/dev/null 2>&1
 python3 -c "import json;p='$tmp/c/.claude/.cc-manifest.json';d=json.load(open(p));d['written_by']='cc-configure 2.5.0';d.pop('written_by_sha',None);json.dump(d,open(p,'w'))"
 out=$(python3 configure.py --whats-new --dir "$tmp/c" 2>&1)
-echo "$out" | grep -qE "Unreleased changes a re-run would pick up|No Unreleased CHANGELOG entries found" \
+grep -qE "Unreleased changes a re-run would pick up|No Unreleased CHANGELOG entries found" <<<"$out" \
     || { echo "FAIL: C expected Unreleased headlines or empty-Unreleased message"; echo "$out"; exit 1; }
-echo "$out" | grep -q "Up to date" \
+grep -q "Up to date" <<<"$out" \
     && { echo "FAIL: C must not report 'Up to date' for an older-version manifest"; echo "$out"; exit 1; }
 
 # D: stale (real older) SHA -> reports commits-ahead. Skipped on a shallow
@@ -42,7 +42,7 @@ oldsha=$(git rev-parse --short HEAD~1 2>/dev/null || echo "")
 if [ -n "$oldsha" ]; then
     python3 -c "import json;p='$tmp/d/.claude/.cc-manifest.json';d=json.load(open(p));d['written_by_sha']='$oldsha';json.dump(d,open(p,'w'))"
     out=$(python3 configure.py --whats-new --dir "$tmp/d" 2>&1)
-    echo "$out" | grep -qE "advanced [0-9]+ commit" \
+    grep -qE "advanced [0-9]+ commit" <<<"$out" \
         || { echo "FAIL: D expected commits-ahead line"; echo "$out"; exit 1; }
 fi
 

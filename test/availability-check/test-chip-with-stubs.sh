@@ -9,7 +9,7 @@ result=$(PATH="$STUBS:/usr/bin:/bin" bash -c "source '$LIB' && emit_version_chip
 echo "got: '$result'"
 
 for expected in pg17 node20 py3.13; do
-  if ! echo "$result" | grep -q "$expected"; then
+  if ! grep -q "$expected" <<<"$result"; then
     echo "FAIL: chip missing '$expected': '$result'"; exit 1
   fi
 done

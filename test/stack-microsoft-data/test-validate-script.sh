@@ -108,8 +108,8 @@ FULL="$bin:$core"     # every stub on PATH
 vrun() { local p="$1"; shift; rc=0; out="$(cd "$proj" && env PATH="$p" "$V" "$@" 2>&1)" || rc=$?; }
 want() { # <description> <expected rc> <text that must appear> [text that must NOT appear]
     [ "$rc" = "$2" ] || { echo "FAIL: $1: exit $rc, wanted $2"; echo "$out"; exit 1; }
-    echo "$out" | grep -qF -- "$3" || { echo "FAIL: $1: output lacks '$3'"; echo "$out"; exit 1; }
-    if [ -n "${4:-}" ] && echo "$out" | grep -qF -- "$4"; then echo "FAIL: $1: output must not contain '$4'"; echo "$out"; exit 1; fi
+    grep -qF -- "$3" <<<"$out" || { echo "FAIL: $1: output lacks '$3'"; echo "$out"; exit 1; }
+    if [ -n "${4:-}" ] && grep -qF -- "$4" <<<"$out"; then echo "FAIL: $1: output must not contain '$4'"; echo "$out"; exit 1; fi
 }
 logged() { grep -qF -- "$1" "$tmp/log"; }
 
@@ -117,9 +117,9 @@ logged() { grep -qF -- "$1" "$tmp/log"; }
 : > "$tmp/log"
 vrun "$FULL"
 want "all tiers clean" 0 "[validate] solution  OK"
-for tier in repo models report; do echo "$out" | grep -q "^\[validate\] $tier *OK" || { echo "FAIL: tier $tier not OK"; echo "$out"; exit 1; }; done
-echo "$out" | grep -q 'python' && { echo "FAIL: the python tier spoke although the repo has no Python"; exit 1; }
-echo "$out" | grep -q 'structure only; DAX and M are not checked' || { echo "FAIL: the models line must say what it does not check"; exit 1; }
+for tier in repo models report; do grep -q "^\[validate\] $tier *OK" <<<"$out" || { echo "FAIL: tier $tier not OK"; echo "$out"; exit 1; }; done
+grep -q 'python' <<<"$out" && { echo "FAIL: the python tier spoke although the repo has no Python"; exit 1; }
+grep -q 'structure only; DAX and M are not checked' <<<"$out" || { echo "FAIL: the models line must say what it does not check"; exit 1; }
 logged "powerbi-report-author validate fabric/Sales.Report (npm_config_ignore_scripts=true)" || { echo "FAIL: PBIR validator run without install scripts disabled"; cat "$tmp/log"; exit 1; }
 logged "pac solution pack --folder power-platform/MySolution --zipfile" || { echo "FAIL: pac was not asked to pack the pack root"; cat "$tmp/log"; exit 1; }
 logged "--packagetype Unmanaged" || { echo "FAIL: pack must be Unmanaged"; exit 1; }
@@ -127,8 +127,8 @@ logged "dotnet run" && grep -q "tmdl-check.cs -- fabric/Sales.SemanticModel/defi
 
 # 2. a TMDL failure shows the parser's detail; the other tiers still run
 STUB_TMDL=fail vrun "$FULL"
-want "TMDL failure" 1 "[validate] models    FAIL" ; echo "$out" | grep -q 'Line Number - 8' || { echo "FAIL: the parser's file/line detail was dropped"; exit 1; }
-echo "$out" | grep -q '^\[validate\] solution *OK' || { echo "FAIL: a models failure stopped later tiers"; exit 1; }
+want "TMDL failure" 1 "[validate] models    FAIL" ; grep -q 'Line Number - 8' <<<"$out" || { echo "FAIL: the parser's file/line detail was dropped"; exit 1; }
+grep -q '^\[validate\] solution *OK' <<<"$out" || { echo "FAIL: a models failure stopped later tiers"; exit 1; }
 
 # 2b. ... and a FAIL line stays a failure when a lot of output follows it (grep -q stops at the match)
 STUB_TMDL=long vrun "$FULL" models
@@ -136,17 +136,17 @@ want "TMDL failure ahead of a long output" 1 "[validate] models    FAIL"
 
 # 3. THE TRAP: pac exits 0 but reports undefined components (no "warning" label)
 STUB_PAC=undefined vrun "$FULL" solution
-want "pac exit 0 with undefined components" 1 "[validate] solution  FAIL" ; echo "$out" | grep -q 'not defined in customizations' || { echo "FAIL: the pac message was not shown"; echo "$out"; exit 1; }
-echo "$out" | grep -q 'pac exited 0 but reported a problem' || { echo "FAIL: the exit-0 case is not named"; exit 1; }
+want "pac exit 0 with undefined components" 1 "[validate] solution  FAIL" ; grep -q 'not defined in customizations' <<<"$out" || { echo "FAIL: the pac message was not shown"; echo "$out"; exit 1; }
+grep -q 'pac exited 0 but reported a problem' <<<"$out" || { echo "FAIL: the exit-0 case is not named"; exit 1; }
 STUB_PAC=warning vrun "$FULL" solution;  want "pac warning" 1 "FAIL"
 STUB_PAC=error   vrun "$FULL" solution;  want "pac error exit" 1 "pac exited 1"
-echo "$out" | grep -q "start tag on line 1" || { echo "FAIL: the pac error text was dropped"; exit 1; }
+grep -q "start tag on line 1" <<<"$out" || { echo "FAIL: the pac error text was dropped"; exit 1; }
 STUB_PAC=pathword vrun "$FULL" solution; want "a component NAME containing 'Error' is not trouble" 0 "OK"
 STUB_PAC=clean   vrun "$FULL" solution;  want "clean pack" 0 "OK"
 
 # 4. PBIR: failure detail; a tool that never ran is a SKIP (FAIL under --strict), not a verdict
 STUB_PBIR=fail vrun "$FULL" report
-want "PBIR failure" 1 "[validate] report    FAIL"; echo "$out" | grep -q 'ERROR PBIR_VERSION_MISSING' || { echo "FAIL: PBIR diagnostic missing"; exit 1; }
+want "PBIR failure" 1 "[validate] report    FAIL"; grep -q 'ERROR PBIR_VERSION_MISSING' <<<"$out" || { echo "FAIL: PBIR diagnostic missing"; exit 1; }
 STUB_PBIR=garbage vrun "$FULL" report;          want "PBIR tool did not run" 0 "SKIP"
 STUB_PBIR=garbage vrun "$FULL" --strict report; want "PBIR tool did not run, strict" 1 "FAIL"
 STUB_TMDL=none vrun "$FULL" models;             want "no verdict from tmdl-check" 0 "SKIP" "FAIL"
@@ -171,7 +171,7 @@ STUB_DOTNET_VERSION=9.0.300 vrun "$FULL" models; want "SDK 9" 0 "too old"
 vrun "$core" models;                             want "no dotnet" 0 "dotnet not found"
 mv "$bin/pac" "$tmp/pac"
 vrun "$FULL" solution;                           want "no pac, no local tool" 0 "pac not found"
-echo "$out" | grep -q 'dotnet tool restore' || { echo "FAIL: the SKIP does not say how to get pac"; exit 1; }
+grep -q 'dotnet tool restore' <<<"$out" || { echo "FAIL: the SKIP does not say how to get pac"; exit 1; }
 : > "$tmp/log"; STUB_PAC_LOCAL=1 vrun "$FULL" solution
 want "pac as the pinned local tool" 0 "OK"
 mv "$tmp/pac" "$bin/pac"; grep -q 'dotnet tool run pac help' "$tmp/log" || { echo "FAIL: local tool was not probed"; cat "$tmp/log"; exit 1; }
@@ -186,19 +186,19 @@ vrun "$FULL" --changed
 [ "$rc" = 0 ] && [ -z "$out" ] || { echo "FAIL: --changed on a clean tree must be silent (rc=$rc)"; echo "$out"; exit 1; }
 printf '\n' >> "$proj/fabric/Sales.SemanticModel/definition/tables/Date.tmdl"
 vrun "$FULL" --changed;  want "touched a TMDL file" 0 "models"
-echo "$out" | grep -q 'report'   && { echo "FAIL: a TMDL change re-ran the report tier"; exit 1; }
-echo "$out" | grep -q 'solution' && { echo "FAIL: a TMDL change re-ran the solution tier"; exit 1; }
+grep -q 'report' <<<"$out"   && { echo "FAIL: a TMDL change re-ran the report tier"; exit 1; }
+grep -q 'solution' <<<"$out" && { echo "FAIL: a TMDL change re-ran the solution tier"; exit 1; }
 git -C "$proj" checkout -q -- .
 echo "<!-- x -->" >> "$proj/power-platform/MySolution/Other/Customizations.xml"
 vrun "$FULL" --changed;  want "touched a solution file" 0 "solution"
-echo "$out" | grep -qE 'models|report' && { echo "FAIL: a solution change re-ran models or report"; exit 1; }
+grep -qE 'models|report' <<<"$out" && { echo "FAIL: a solution change re-ran models or report"; exit 1; }
 git -C "$proj" checkout -q -- .
 cp -r "$proj/fabric/Sales.Report" "$proj/fabric/New.Report"                      # untracked: counts as changed
 vrun "$FULL" --changed;  want "untracked new report" 1 "repo"                    # the copy shares the original's logicalId
 git -C "$proj" clean -fdq
 
 # 9. tiers on the command line, unknown arguments, help
-vrun "$FULL" models;      want "one tier" 0 "models"; echo "$out" | grep -qE 'report|solution' && { echo "FAIL: asked for models, got more"; exit 1; }
+vrun "$FULL" models;      want "one tier" 0 "models"; grep -qE 'report|solution' <<<"$out" && { echo "FAIL: asked for models, got more"; exit 1; }
 vrun "$FULL" bogus;       want "unknown argument" 2 "unknown argument 'bogus'"
 vrun "$FULL" --help;      want "help" 0 "headless validation for Fabric"
 
@@ -215,6 +215,6 @@ rm -rf "$proj/tests" "$proj/pyproject.toml"
 
 # 11. a TMSL-only model (model.bim, no definition/) is not parsed, and not reported as parsed
 rm -rf "$proj/fabric/Sales.SemanticModel/definition"; printf '{}' > "$proj/fabric/Sales.SemanticModel/model.bim"
-vrun "$FULL" models;      ! echo "$out" | grep -qE 'models' || { echo "FAIL: a TMSL-only model was reported on"; echo "$out"; exit 1; }
+vrun "$FULL" models;      ! grep -qE 'models' <<<"$out" || { echo "FAIL: a TMSL-only model was reported on"; echo "$out"; exit 1; }
 
 echo "PASS: validate.sh picks tiers by change, finds its tools in the documented order, and fails on pac's exit-0 trap"

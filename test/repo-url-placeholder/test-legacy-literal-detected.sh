@@ -18,7 +18,7 @@ JSON
 
 out=$(python3 configure.py --yes --dir "$tmp" --config "$tmp/.claude-config.json" 2>&1)
 
-echo "$out" | grep -qE "field=repo_url" \
+grep -qE "field=repo_url" <<<"$out" \
     || { echo "FAIL: legacy literal not detected as unset"; echo "$out"; exit 1; }
 grep -qE '^\*\*Repo:\*\* \[TODO:' "$tmp/CLAUDE.md" \
     || { echo "FAIL: CLAUDE.md still shows legacy literal"; grep '^\*\*Repo:' "$tmp/CLAUDE.md"; exit 1; }

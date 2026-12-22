@@ -83,7 +83,7 @@ python3 configure.py --persona solo-experienced --yes --stack "microsoft data & 
 set +e
 out=$(python3 configure.py --stack cobol --yes --dir "$tmp/bad" 2>&1); rc=$?
 set -e
-{ [ "$rc" = 2 ] && echo "$out" | grep -q 'microsoft-data'; } || { echo "FAIL: unknown --stack should exit 2 and list slugs (got $rc)"; echo "$out"; exit 1; }
+{ [ "$rc" = 2 ] && grep -q 'microsoft-data' <<<"$out"; } || { echo "FAIL: unknown --stack should exit 2 and list slugs (got $rc)"; echo "$out"; exit 1; }
 [ ! -e "$tmp/bad/.claude-config.json" ] || { echo "FAIL: a rejected --stack still wrote a config"; exit 1; }
 
 # --stack wins over an explicit --modules (the stack's module is always present) ...
@@ -103,19 +103,19 @@ n=$(python3 -c "import sys;sys.path.insert(0,'.');from config_schema import STAC
 qm() { printf '%s' "$1" | python3 configure.py --dir "$2" 2>&1; }   # persona, name, STACK, harness, repo, license
 out=$(qm $'\n\n'"$n"$'\n\n\n\n' "$tmp/q")
 [ "$(sel "$tmp/q")" = "agents-md stack-microsoft-data" ] || { echo "FAIL: quick mode pick $n -> '$(sel "$tmp/q")'"; exit 1; }
-echo "$out" | grep -q "$n) $MS" || { echo "FAIL: the Microsoft preset is not offered as option $n"; exit 1; }
+grep -q "$n) $MS" <<<"$out" || { echo "FAIL: the Microsoft preset is not offered as option $n"; exit 1; }
 
 # Re-run, Enter everywhere: the saved stack and its module survive.
 out=$(qm $'\n\n\n\n\n\n' "$tmp/q")
 [ "$(sel "$tmp/q")" = "agents-md stack-microsoft-data" ] || { echo "FAIL: Enter on re-run dropped the stack: '$(sel "$tmp/q")'"; exit 1; }
-echo "$out" | grep -q "default=$n" || { echo "FAIL: the saved stack is not the prompt's default"; exit 1; }
+grep -q "default=$n" <<<"$out" || { echo "FAIL: the saved stack is not the prompt's default"; exit 1; }
 # Pick Node: the module goes, shared infrastructure stays.
 qm $'\n\n1\n\n\n\n' "$tmp/q" >/dev/null
 [ "$(sel "$tmp/q")" = "agents-md" ] || { echo "FAIL: picking Node in quick mode left '$(sel "$tmp/q")'"; exit 1; }
 
 # --stack answers the question, so quick mode does not ask it.
 out=$(printf '\n\n\n\n\n' | python3 configure.py --stack microsoft-data --dir "$tmp/q2" 2>&1)
-echo "$out" | grep -q 'Stack preset:' && { echo "FAIL: the stack question was asked although --stack was given"; exit 1; }
+grep -q 'Stack preset:' <<<"$out" && { echo "FAIL: the stack question was asked although --stack was given"; exit 1; }
 [ "$(sel "$tmp/q2")" = "agents-md stack-microsoft-data" ] || { echo "FAIL: --stack in quick mode -> '$(sel "$tmp/q2")'"; exit 1; }
 
 # --- the registry rule in --check ------------------------------------------------------

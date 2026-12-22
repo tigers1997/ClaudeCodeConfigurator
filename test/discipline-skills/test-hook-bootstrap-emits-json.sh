@@ -23,7 +23,7 @@ echo "$out" | jq -e '.hookSpecificOutput.additionalContext | length > 0' >/dev/n
 # Bootstrap content must mention the 7 skills (sanity check)
 ctx=$(echo "$out" | jq -r '.hookSpecificOutput.additionalContext')
 for skill in brainstorming writing-plans executing-plans verification-before-completion using-git-worktrees subagent-driven-development finishing-a-development-branch; do
-    echo "$ctx" | grep -q "$skill" || { echo "FAIL: bootstrap missing '$skill'"; exit 1; }
+    grep -q "$skill" <<<"$ctx" || { echo "FAIL: bootstrap missing '$skill'"; exit 1; }
 done
 
 echo "PASS: hook emits valid JSON with all 7 skill names in additionalContext"

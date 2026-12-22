@@ -14,7 +14,7 @@ result=$(PATH=/nonexistent "$BASH_BIN" -c "source '$LIB' && emit_version_chip")
 # OS chip is expected to appear (parsed from /etc/os-release on Linux).
 # Tool chips should NOT appear (pg_config/node/python3/docker not on this PATH).
 echo "got: '$result'"
-if echo "$result" | grep -qE 'pg[0-9]|node[0-9]|py[0-9]|docker[0-9]'; then
+if grep -qE 'pg[0-9]|node[0-9]|py[0-9]|docker[0-9]' <<<"$result"; then
   echo "FAIL: chip contains tool version despite empty tool PATH: '$result'"; exit 1
 fi
 echo "PASS: empty-tool-PATH chip omits tool versions (OS chip OK)"

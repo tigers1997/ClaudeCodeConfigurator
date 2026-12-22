@@ -13,10 +13,10 @@ cat > "$tmp/.mcp.json" <<'EOF'
 EOF
 
 out=$(CLAUDE_PROJECT_DIR="$tmp" bash templates/mcp/hooks/sessionstart-drift-check.sh 2>&1)
-echo "$out" | grep -q "2 added (c, d)" \
+grep -q "2 added (c, d)" <<<"$out" \
     || { echo "FAIL: expected '2 added (c, d)', got: $out"; exit 1; }
-echo "$out" | grep -q "1 removed (a)" \
+grep -q "1 removed (a)" <<<"$out" \
     || { echo "FAIL: expected '1 removed (a)', got: $out"; exit 1; }
-echo "$out" | grep -q " / " \
+grep -q " / " <<<"$out" \
     || { echo "FAIL: missing ' / ' separator between add and remove segments, got: $out"; exit 1; }
 echo "PASS: mixed adds + removes → combined summary"

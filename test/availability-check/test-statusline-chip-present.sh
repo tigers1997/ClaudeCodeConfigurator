@@ -20,5 +20,5 @@ echo "got: $out"
 plain=$(printf '%s' "$out" | sed 's/\x1b\[[0-9;]*m//g')
 
 # Chip should appear after a " | " separator and contain at least one tool/OS marker.
-echo "$plain" | grep -qE '\|[[:space:]]+[a-z]+[0-9]' || { echo "FAIL: no chip-like suffix in plain: $plain"; exit 1; }
+grep -qE '\|[[:space:]]+[a-z]+[0-9]' <<<"$plain" || { echo "FAIL: no chip-like suffix in plain: $plain"; exit 1; }
 echo "PASS: statusline includes version chip"

@@ -32,9 +32,9 @@ check() {
     out=$(env -i PATH="$PATH" CODEX_API_KEY="$key" ENDPOINT="$endpoint" MODEL="$model" bash "$tmp/check.sh" 2>&1) || rc=$?
     [ "$rc" = "$want" ] || { echo "FAIL: $name: exit $rc, wanted $want"; echo "$out"; exit 1; }
     if [ "$text" != "-" ]; then
-        echo "$out" | grep -q -F -- "$text" || { echo "FAIL: $name: output lacks '$text'"; echo "$out"; exit 1; }
+        grep -q -F -- "$text" <<<"$out" || { echo "FAIL: $name: output lacks '$text'"; echo "$out"; exit 1; }
     fi
-    if [ -n "$key" ] && echo "$out" | grep -q -F -- "$key"; then echo "FAIL: $name: the key was printed"; exit 1; fi
+    if [ -n "$key" ] && grep -q -F -- "$key" <<<"$out"; then echo "FAIL: $name: the key was printed"; exit 1; fi
 }
 
 AZ="azure-style-key-0123456789abcdef"

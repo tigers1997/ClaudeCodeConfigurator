@@ -20,10 +20,10 @@ echo '{ "mcpServers": {} }' > "$tmp/.mcp.json"
 # No package.json — both pnpm-prefixed configs need it.
 
 out=$(CLAUDE_PROJECT_DIR="$tmp" bash templates/mcp/hooks/sessionstart-drift-check.sh 2>&1)
-echo "$out" | grep -q "command misalignment" \
+grep -q "command misalignment" <<<"$out" \
     || { echo "FAIL: missing 'command misalignment': '$out'"; exit 1; }
-echo "$out" | grep -q "lint (pnpm needs package.json)" \
+grep -q "lint (pnpm needs package.json)" <<<"$out" \
     || { echo "FAIL: missing lint mismatch: '$out'"; exit 1; }
-echo "$out" | grep -q "test (pnpm needs package.json)" \
+grep -q "test (pnpm needs package.json)" <<<"$out" \
     || { echo "FAIL: missing test mismatch: '$out'"; exit 1; }
 echo "PASS: command misalignment — both pnpm-configured tools flagged"

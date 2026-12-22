@@ -15,8 +15,8 @@ d="$tmp/a"; mkdir -p "$d"
 printf '# Existing project\n\nOur own rules.\n' > "$d/CLAUDE.md"
 printf '# Existing AGENTS\n\nOur own agent rules.\n' > "$d/AGENTS.md"
 out=$(run --dir "$d")
-echo "$out" | grep -q 'does not import AGENTS.md' || { echo "FAIL: no bridge warning"; echo "$out"; exit 1; }
-echo "$out" | grep -q 'Add `@AGENTS.md` to your existing CLAUDE.md' || { echo "FAIL: no NEXT STEPS line"; exit 1; }
+grep -q 'does not import AGENTS.md' <<<"$out" || { echo "FAIL: no bridge warning"; echo "$out"; exit 1; }
+grep -q 'Add `@AGENTS.md` to your existing CLAUDE.md' <<<"$out" || { echo "FAIL: no NEXT STEPS line"; exit 1; }
 [ "$(head -n1 "$d/CLAUDE.md")" = "# Existing project" ] \
     || { echo "FAIL: CLAUDE.md was rewritten or had the import prepended"; head -3 "$d/CLAUDE.md"; exit 1; }
 grep -qxF '@AGENTS.md' "$d/CLAUDE.md" && { echo "FAIL: import auto-inserted"; exit 1; }
@@ -33,19 +33,19 @@ grep -q 'does not import AGENTS.md' "$d/.claude-retrofit/REPORT.md" \
 d="$tmp/b"; mkdir -p "$d"
 printf '@AGENTS.md\n\n# Mine\n' > "$d/CLAUDE.md"
 out=$(run --dir "$d")
-echo "$out" | grep -q 'does not import AGENTS.md' && { echo "FAIL: warned although CLAUDE.md imports AGENTS.md"; exit 1; }
+grep -q 'does not import AGENTS.md' <<<"$out" && { echo "FAIL: warned although CLAUDE.md imports AGENTS.md"; exit 1; }
 
 # 3. --claude-md overwrite: the bridge replaces the file (original backed up), silent.
 d="$tmp/c"; mkdir -p "$d"
 printf '# Mine\n' > "$d/CLAUDE.md"
 out=$(run --claude-md overwrite --dir "$d")
-echo "$out" | grep -q 'does not import AGENTS.md' && { echo "FAIL: warned although the bridge replaces CLAUDE.md"; exit 1; }
+grep -q 'does not import AGENTS.md' <<<"$out" && { echo "FAIL: warned although the bridge replaces CLAUDE.md"; exit 1; }
 [ "$(head -n1 "$d/CLAUDE.md")" = "@AGENTS.md" ] || { echo "FAIL: overwrite did not install the bridge"; exit 1; }
 
 # 4. Fresh target: silent, and no retrofit report at all.
 d="$tmp/d"; mkdir -p "$d"
 out=$(run --dir "$d")
-echo "$out" | grep -q 'does not import AGENTS.md' && { echo "FAIL: warned on a fresh target"; exit 1; }
+grep -q 'does not import AGENTS.md' <<<"$out" && { echo "FAIL: warned on a fresh target"; exit 1; }
 [ ! -e "$d/.claude-retrofit" ] || { echo "FAIL: fresh target produced a retrofit report"; exit 1; }
 
 echo "PASS: retrofit leaves CLAUDE.md alone, warns when it cannot reach AGENTS.md, and is silent otherwise"

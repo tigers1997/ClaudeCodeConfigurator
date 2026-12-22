@@ -6,5 +6,5 @@ HOOK="$PWD/templates/safety/hooks/check-package-availability.sh"
 input='{"tool_name":"Bash","tool_input":{"command":"apt install $PKG"}}'
 out=$(printf '%s' "$input" | bash "$HOOK" 2>&1) && rc=$? || rc=$?
 [ "$rc" -eq 0 ] || { echo "FAIL: rc=$rc for var (expected 0)"; exit 1; }
-echo "$out" | grep -q "shell var in pkg name" || { echo "FAIL: missing var bail note"; exit 1; }
+grep -q "shell var in pkg name" <<<"$out" || { echo "FAIL: missing var bail note"; exit 1; }
 echo "PASS: shell var bails"

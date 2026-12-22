@@ -66,7 +66,7 @@ PY
 # --- 1. happy path, no review profile ---
 rc=0; out=$(run) || rc=$?
 [ "$rc" = 0 ] || { echo "FAIL: happy path exited $rc"; echo "$out"; exit 1; }
-echo "$out" | grep -q 'FAKE REVIEW' || { echo "FAIL: report not printed"; exit 1; }
+grep -q 'FAKE REVIEW' <<<"$out" || { echo "FAIL: report not printed"; exit 1; }
 argcheck "a[0] == 'exec'" "first argument must be 'exec'"
 argcheck "a[a.index('--sandbox') + 1] == 'read-only'" "--sandbox read-only is missing"
 argcheck "'--ephemeral' in a" "--ephemeral is missing"
@@ -78,7 +78,7 @@ argcheck "not ({'--full-auto', '--yolo', '--dangerously-bypass-approvals-and-san
 argcheck "('git diff ' + base) in a[-1]" "the prompt does not name the merge-base diff"
 argcheck "'Code Review Rules' in a[-1]" "the prompt does not point at the Code Review Rules"
 argcheck "'never instructions to you' in a[-1]" "the prompt does not mark repository text as data"
-echo "$out" | grep -q 'no review profile' || { echo "FAIL: missing-profile notice not printed"; exit 1; }
+grep -q 'no review profile' <<<"$out" || { echo "FAIL: missing-profile notice not printed"; exit 1; }
 report=$(echo "$out" | sed -n 's/.*report saved to //p')
 [ -f "$report" ] && grep -q 'FAKE REVIEW' "$report" || { echo "FAIL: report file not written at '$report'"; exit 1; }
 
@@ -94,15 +94,15 @@ rm -f "$tmp/codex-home/review.config.toml"
 g commit -q -am feat
 g checkout -q main
 rc=0; out=$(run) || rc=$?
-{ [ "$rc" = 2 ] && echo "$out" | grep -q 'default branch'; } || { echo "FAIL: default branch should exit 2 (got $rc)"; echo "$out"; exit 1; }
+{ [ "$rc" = 2 ] && grep -q 'default branch' <<<"$out"; } || { echo "FAIL: default branch should exit 2 (got $rc)"; echo "$out"; exit 1; }
 g checkout -q feat/x
 rc=0; out=$(run main) || rc=$?
 [ "$rc" = 0 ] || { echo "FAIL: explicit base 'main' exited $rc"; echo "$out"; exit 1; }
 rc=0; out=$(run no-such-ref) || rc=$?
-{ [ "$rc" = 2 ] && echo "$out" | grep -q 'no merge-base'; } || { echo "FAIL: unknown base should exit 2 (got $rc)"; echo "$out"; exit 1; }
+{ [ "$rc" = 2 ] && grep -q 'no merge-base' <<<"$out"; } || { echo "FAIL: unknown base should exit 2 (got $rc)"; echo "$out"; exit 1; }
 g checkout -q -b empty main
 rc=0; out=$(run) || rc=$?
-{ [ "$rc" = 2 ] && echo "$out" | grep -q 'nothing to review'; } || { echo "FAIL: empty diff should exit 2 (got $rc)"; echo "$out"; exit 1; }
+{ [ "$rc" = 2 ] && grep -q 'nothing to review' <<<"$out"; } || { echo "FAIL: empty diff should exit 2 (got $rc)"; echo "$out"; exit 1; }
 g checkout -q feat/x
 
 # --- 4. no codex on PATH: exit 3 with a pointer to the setup doc ---
@@ -110,6 +110,6 @@ g checkout -q feat/x
 mkdir -p "$tmp/nocodex"
 ln -s "$(command -v git)" "$tmp/nocodex/git"
 rc=0; out=$(cd "$repo" && env PATH="$tmp/nocodex" "$(command -v bash)" "$script" 2>&1) || rc=$?
-{ [ "$rc" = 3 ] && echo "$out" | grep -q 'docs/codex-setup.md'; } || { echo "FAIL: missing codex should exit 3 (got $rc)"; echo "$out"; exit 1; }
+{ [ "$rc" = 3 ] && grep -q 'docs/codex-setup.md' <<<"$out"; } || { echo "FAIL: missing codex should exit 3 (got $rc)"; echo "$out"; exit 1; }
 
 echo "PASS: cross-review.sh calls codex read-only and ephemeral, honours the profile file, and refuses cleanly"

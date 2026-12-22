@@ -13,5 +13,5 @@ input='{"tool_name":"Bash","tool_input":{"command":"apt install bash"}}'
 out=$(printf '%s' "$input" | PATH=/usr/bin:/bin bash "$HOOK" 2>&1 | head -1) && rc=$? || rc=$?
 
 [ "$rc" -eq 0 ] || { echo "FAIL: rc=$rc when jq missing (expected 0 = bail)"; exit 1; }
-echo "$out" | grep -q "jq missing" || { echo "FAIL: missing 'jq missing' note"; exit 1; }
+grep -q "jq missing" <<<"$out" || { echo "FAIL: missing 'jq missing' note"; exit 1; }
 echo "PASS: jq missing → bail with stderr"

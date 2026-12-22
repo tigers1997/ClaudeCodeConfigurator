@@ -82,7 +82,7 @@ run_hook FAKE_NO_COMPOSE=1 >/dev/null
 
 # E: container command exits non-zero -> reported as FAIL
 report=$(run_hook FAKE_SERVICES="backend frontend" FAKE_RUNNING="backend" FAKE_EXIT=1)
-printf '%s' "$report" | grep -q "FAIL" \
+grep -q "FAIL" <<<"$report" \
   || { echo "FAIL E: non-zero container check not reported; report: $report"; exit 1; }
 
 # F: a 2-field entry stays host-side and never invokes docker

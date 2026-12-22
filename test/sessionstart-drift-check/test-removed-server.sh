@@ -13,6 +13,6 @@ cat > "$tmp/.mcp.json" <<'EOF'
 EOF
 
 out=$(CLAUDE_PROJECT_DIR="$tmp" bash templates/mcp/hooks/sessionstart-drift-check.sh 2>&1)
-echo "$out" | grep -q "1 removed (shadcn)" \
+grep -q "1 removed (shadcn)" <<<"$out" \
     || { echo "FAIL: expected '1 removed (shadcn)' in output, got: $out"; exit 1; }
 echo "PASS: one removed server → expected one-line summary"

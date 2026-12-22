@@ -17,14 +17,14 @@ last_wrote_idx=$(echo "$out" | grep -n "wrote" | tail -1 | cut -d: -f1 || echo "
 [ "$last_wrote_idx" -lt "$saved_idx" ] || { echo "FAIL: 'wrote' (line $last_wrote_idx) appeared after 'saved config' (line $saved_idx)"; echo "---"; echo "$out"; exit 1; }
 
 # .gitignore line should list at least one pattern in parens.
-echo "$out" | grep -qE "\.gitignore: append [0-9]+ rules \(" \
+grep -qE "\.gitignore: append [0-9]+ rules \(" <<<"$out" \
     || { echo "FAIL: .gitignore line missing inline patterns"; echo "---"; echo "$out" | grep gitignore; exit 1; }
 
 # MCP profile alternates: should appear as a single labeled group line,
 # not as three separate "wrote" lines.
 mcp_alt_lines=$(echo "$out" | grep -cE "wrote +\.mcp\.(minimal|frontend|research)\.json" || true)
 [ "$mcp_alt_lines" = "0" ] || { echo "FAIL: MCP profile alternates printed as separate 'wrote' lines ($mcp_alt_lines found); expected a single grouped line"; exit 1; }
-echo "$out" | grep -qE "MCP profile alternates" \
+grep -qE "MCP profile alternates" <<<"$out" \
     || { echo "FAIL: missing 'MCP profile alternates' grouped line"; echo "---"; echo "$out" | grep -i mcp; exit 1; }
 
 echo "PASS: output ordering, gitignore detail, MCP grouping all clean"

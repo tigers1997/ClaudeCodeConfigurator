@@ -24,8 +24,8 @@ W_TOOLS=".config/dotnet-tools.json already exists without the pinned"
 W_STEP="Merge the stack's lines into your existing ruff, prettier and dotnet tools"
 
 run() { python3 configure.py --persona solo-experienced --yes --stack microsoft-data --dir "$1" 2>&1; }
-want()    { echo "$out" | grep -qF -- "$2" || { echo "FAIL: $1: expected '$2'"; echo "$out" | sed -n '/MODULE WARNINGS/,/APPLIED/p' | head -20; exit 1; }; }
-wantnot() { ! echo "$out" | grep -qF -- "$2" || { echo "FAIL: $1: did not expect '$2'"; exit 1; }; }
+want()    { grep -qF -- "$2" <<<"$out" || { echo "FAIL: $1: expected '$2'"; echo "$out" | sed -n '/MODULE WARNINGS/,/APPLIED/p' | head -20; exit 1; }; }
+wantnot() { ! grep -qF -- "$2" <<<"$out" || { echo "FAIL: $1: did not expect '$2'"; exit 1; }; }
 quiet() { # <description>: none of the stack-config warnings fired
     for w in "$W_RUFF" "$W_DOTRUFF" "$W_PYPROJECT" "$W_PRETTIER" "$W_TOOLS" "$W_STEP"; do wantnot "$1" "$w"; done
 }
@@ -95,11 +95,11 @@ if command -v ruff >/dev/null 2>&1; then
     printf '[project]\nname = "x"\n\n[tool.ruff]\nline-length = 100\n' > "$d/pyproject.toml"
     cp "$T/ruff.toml" "$d/ruff.toml"
     settings() { (cd "$d" && ruff check --show-settings a.py 2>/dev/null); }
-    settings | grep -q '^linter.line_length = 88$' || { echo "FAIL: ruff no longer ignores [tool.ruff] when a ruff.toml exists; the warning is wrong"; exit 1; }
+    grep -q '^linter.line_length = 88$' <<<"$(settings)" || { echo "FAIL: ruff no longer ignores [tool.ruff] when a ruff.toml exists; the warning is wrong"; exit 1; }
     { printf 'extend = "pyproject.toml"\n'; cat "$T/ruff.toml"; } > "$d/ruff.toml"
     s=$(settings)
-    echo "$s" | grep -q '^linter.line_length = 100$' && echo "$s" | grep -q '^file_resolver.force_exclude = true$' \
-        && echo "$s" | grep -q 'fabric/\*\*/notebook-content.py' \
+    grep -q '^linter.line_length = 100$' <<<"$s" && grep -q '^file_resolver.force_exclude = true$' <<<"$s" \
+        && grep -q 'fabric/\*\*/notebook-content.py' <<<"$s" \
         || { echo "FAIL: 'extend = \"pyproject.toml\"' no longer keeps both the user's settings and the stack's exclusions"; exit 1; }
     rm "$d/pyproject.toml"
     ! (cd "$d" && ruff check a.py >/dev/null 2>&1) || { echo "FAIL: ruff now accepts a missing extended file; the doc's caveat is out of date"; exit 1; }

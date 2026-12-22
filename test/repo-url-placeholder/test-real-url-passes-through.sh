@@ -17,7 +17,7 @@ JSON
 
 out=$(python3 configure.py --yes --dir "$tmp" --config "$tmp/.claude-config.json" 2>&1)
 
-if echo "$out" | grep -qE "field=repo_url"; then
+if grep -qE "field=repo_url" <<<"$out"; then
     echo "FAIL: real URL was stamped with [TODO:]"; echo "$out"; exit 1
 fi
 grep -qE '^\*\*Repo:\*\* https://github\.com/owner/real\.git$' "$tmp/CLAUDE.md" \

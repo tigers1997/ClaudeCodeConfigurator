@@ -22,8 +22,8 @@ out=$(python3 configure.py --harness bogus --yes --dir "$tmp/bad" 2>&1)
 rc=$?
 set -e
 [ "$rc" = "2" ] || { echo "FAIL: unknown harness exited $rc, expected 2"; echo "$out"; exit 1; }
-echo "$out" | grep -q 'unknown harness' || { echo "FAIL: no 'unknown harness' message"; echo "$out"; exit 1; }
-echo "$out" | grep -q 'agents-md, gemini' || { echo "FAIL: known harnesses not listed"; echo "$out"; exit 1; }
+grep -q 'unknown harness' <<<"$out" || { echo "FAIL: no 'unknown harness' message"; echo "$out"; exit 1; }
+grep -q 'agents-md, gemini' <<<"$out" || { echo "FAIL: known harnesses not listed"; echo "$out"; exit 1; }
 
 # Case and whitespace tolerant; both ids; dependency satisfied.
 python3 configure.py --persona solo-experienced --yes --harness " AGENTS-MD , Gemini " --dir "$tmp/ok" >/dev/null

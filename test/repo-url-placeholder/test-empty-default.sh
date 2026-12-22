@@ -9,9 +9,9 @@ trap "rm -rf $tmp" EXIT
 
 out=$(python3 configure.py --persona solo-experienced --yes --dir "$tmp" 2>&1)
 
-echo "$out" | grep -qE "^\[ PLACEHOLDERS \]" \
+grep -qE "^\[ PLACEHOLDERS \]" <<<"$out" \
     || { echo "FAIL: [ PLACEHOLDERS ] block missing"; echo "$out"; exit 1; }
-echo "$out" | grep -qE "field=repo_url" \
+grep -qE "field=repo_url" <<<"$out" \
     || { echo "FAIL: repo_url not flagged in [ PLACEHOLDERS ]"; echo "$out"; exit 1; }
 
 grep -qE '^\*\*Repo:\*\* \[TODO:' "$tmp/CLAUDE.md" \

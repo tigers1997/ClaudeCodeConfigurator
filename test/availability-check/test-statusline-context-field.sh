@@ -10,7 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 stdin() { printf '{"model":{"display_name":"Opus"},"cwd":"%s",%s}' "$tmp" "$1"; }
 expect() { # script, stdin fields, wanted text, failure note
   out=$(stdin "$2" | CLAUDE_PROJECT_DIR="$tmp" CC_STATUSLINE_NO_VERSION_CHIP=1 bash "$1" 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
-  printf '%s' "$out" | grep -qF "$3" || { echo "FAIL: $(basename "$1"): $4; got: $out"; exit 1; }
+  grep -qF "$3" <<<"$out" || { echo "FAIL: $(basename "$1"): $4; got: $out"; exit 1; }
 }
 
 for s in templates/ui/statusline.sh templates/ui/statusline-last-prompt.sh; do

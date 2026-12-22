@@ -20,9 +20,9 @@ echo "{ this is not valid JSON" > "$tmp/.mcp.json"
 out=$(python3 configure.py --persona solo-experienced --yes --dir "$tmp" 2>&1)
 
 # Warning must surface
-echo "$out" | grep -q "MANIFEST WARNINGS" \
+grep -q "MANIFEST WARNINGS" <<<"$out" \
     || { echo "FAIL: [ MANIFEST WARNINGS ] header not emitted"; echo "$out"; exit 1; }
-echo "$out" | grep -q ".mcp.json is not valid JSON" \
+grep -q ".mcp.json is not valid JSON" <<<"$out" \
     || { echo "FAIL: warning text missing 'not valid JSON'"; echo "$out"; exit 1; }
 
 # Existing manifest must NOT have been clobbered with a corrupt baseline.

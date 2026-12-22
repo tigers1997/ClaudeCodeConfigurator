@@ -33,7 +33,7 @@ PYSCRIPT
 
 # 4. Hook now alerts
 out=$(CLAUDE_PROJECT_DIR="$tmp" bash "$hook" 2>&1)
-echo "$out" | grep -q "1 added (shadcn)" \
+grep -q "1 added (shadcn)" <<<"$out" \
     || { echo "FAIL: hook didn't report shadcn addition: $out"; exit 1; }
 
 # 5. User accepts drift by running retrofit

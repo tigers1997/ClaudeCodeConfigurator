@@ -23,7 +23,7 @@ for marker in \
   "Missing: definitely-not-a-real-package-xyz123" \
   "To proceed:"
 do
-  echo "$out" | grep -qF "$marker" || { echo "FAIL: stderr missing '$marker'"; echo "stderr was:"; echo "$out"; exit 1; }
+  grep -qF "$marker" <<<"$out" || { echo "FAIL: stderr missing '$marker'"; echo "stderr was:"; echo "$out"; exit 1; }
 done
 
 echo "PASS: missing pkg → deny with structured stderr"

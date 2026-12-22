@@ -17,6 +17,6 @@ cat > "$tmp/.claude-config.json" <<JSON
 JSON
 
 out=$(python3 configure.py --persona solo-newer --yes --dry-run --dir "$tmp" 2>&1)
-echo "$out" | grep -q "Persona overrides:" || { echo "FAIL: missing 'Persona overrides:' header"; echo "---OUTPUT---"; echo "$out"; exit 1; }
-echo "$out" | grep -qE "safety\.lockdown.*True.*False" || { echo "FAIL: safety.lockdown override not shown in deltas"; echo "---OUTPUT---"; echo "$out"; exit 1; }
+grep -q "Persona overrides:" <<<"$out" || { echo "FAIL: missing 'Persona overrides:' header"; echo "---OUTPUT---"; echo "$out"; exit 1; }
+grep -qE "safety\.lockdown.*True.*False" <<<"$out" || { echo "FAIL: safety.lockdown override not shown in deltas"; echo "---OUTPUT---"; echo "$out"; exit 1; }
 echo "PASS: persona-overridden flags surfaced in [ APPLIED ]"
