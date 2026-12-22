@@ -10,7 +10,7 @@ set -euo pipefail
 HOOK="$PWD/templates/safety/hooks/scan-secrets.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-printf '#!/usr/bin/env bash\nexit 2\n' > "$tmp/grep"   # a grep that always fails
+printf '#!/usr/bin/env bash\necho 0\nexit 2\n' > "$tmp/grep"   # counts nothing, then fails
 chmod +x "$tmp/grep"
 
 # The values are put together at run time, so this file holds nothing a scanner

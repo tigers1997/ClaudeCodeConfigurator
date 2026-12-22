@@ -218,10 +218,6 @@ if [ "${#missing[@]}" -eq 0 ]; then
 fi
 
 # --- DENY ---
-# The verdict is in. A failed lookup below (no similar package, no pg_config, a
-# pipe that head closed early) must not reach the ERR trap, which allows.
-trap - ERR
-
 # Sibling search: derive stem (drop trailing -<digits>) and run a per-PM lookup.
 sibling_stem() {
   local pkg="$1"
@@ -233,30 +229,30 @@ sibling_stem() {
 available_list_apt() {
   local stem="$1"
   apt-cache search --names-only "^${stem}(-[a-z]+)?-?[0-9]+$" 2>/dev/null \
-    | awk '{print $1}' | head -n 8
+    | awk '{print $1}'
 }
 
 available_list_dnf() {
   local stem="$1"
   dnf -q list available "${stem}*" 2>/dev/null \
-    | awk 'NR>1{print $1}' | head -n 8
+    | awk 'NR>1{print $1}'
 }
 
 available_list_yum() {
   local stem="$1"
   yum -q list available "${stem}*" 2>/dev/null \
-    | awk 'NR>1{print $1}' | head -n 8
+    | awk 'NR>1{print $1}'
 }
 
 available_list_pacman() {
   local stem="$1"
   pacman -Ss "^${stem}" 2>/dev/null \
-    | awk '/^[a-z]/{split($1,a,"/"); print a[2]}' | head -n 8
+    | awk '/^[a-z]/{split($1,a,"/"); print a[2]}'
 }
 
 available_list_apk() {
   local stem="$1"
-  apk search -q "${stem}*" 2>/dev/null | head -n 8
+  apk search -q "${stem}*" 2>/dev/null
 }
 
 # brew search is slow; emit hint instead.
@@ -287,17 +283,29 @@ detected_version_for_pkg() {
   esac
 }
 
+# dnf, yum and pacman exit 1 for a name they do not have, and also when they cannot
+# read a repository. A dnf group (@development-tools) or capability (perl(JSON))
+# looks missing too. If the search for similar names (stem from the first missing
+# pkg) fails as well, the hook cannot tell these apart, so it does not gate.
+stem=$(sibling_stem "${missing[0]}")
+if ! similar=$("available_list_${pm}" "$stem"); then
+  echo "[check-package-availability] $pm lists nothing like '$stem', or could not look; not gating" >&2
+  _log_decision bail similar_search_failed || true
+  exit 0
+fi
+
+# The verdict is in. A failure while explaining it (no pg_config, a log it cannot
+# write) must not reach the ERR trap, which allows.
+trap - ERR
+
 {
   printf '[check-package-availability] DENIED\n\n'
   printf 'Command: %s\n' "$cmd"
   printf 'Package manager: %s\n' "$pm"
   printf 'Missing: %s\n' "$(IFS=,; echo "${missing[*]}")"
 
-  # Sibling search: take stem from first missing pkg.
-  stem=$(sibling_stem "${missing[0]}")
-  fn="available_list_${pm}"
   printf '\nAvailable (related to "%s", up to 8):\n  ' "$stem"
-  $fn "$stem" | tr '\n' ' '
+  printf '%s' "$similar" | head -n 8 | tr '\n' ' '
   printf '\n'
 
   # Detected installed version (if any matches the missing pkg family).

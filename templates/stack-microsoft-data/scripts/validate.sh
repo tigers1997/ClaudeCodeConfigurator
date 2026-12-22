@@ -150,13 +150,13 @@ EOF
   if grep -q '^FAIL ' <(printf '%s\n' "$out"); then
     tier_fail models "TMDL does not parse (structure only; DAX and M are not checked)"
     printf '%s\n' "$out" | grep -vE '^OK ' | detail 40
-  elif grep -q '^OK ' <(printf '%s\n' "$out"); then
+  elif [ "$rc" -eq 0 ] && grep -q '^OK ' <(printf '%s\n' "$out"); then
     tier_ok models "${#defs[@]} model(s) parse as TMDL (structure only; DAX and M are not checked)"
   else
-    # No verdict line: the tool never ran (offline NuGet restore, build error).
-    # That is an environment problem, not a verdict on the model.
-    local why; why="$(printf '%s\n' "$out" | head -n 1 | cut -c1-160)"
-    if [ "$STRICT" = 1 ]; then tier_fail models "tmdl-check did not run (exit $rc): $why"; else tier_skip models "tmdl-check did not run (exit $rc): $why"; fi
+    # No verdict: the tool never ran (offline NuGet restore, build error), or it
+    # died before it had read every model. Neither says anything about the models.
+    local why; why="$(printf '%s\n' "$out" | grep -v '^OK ' | head -n 1 | cut -c1-160)"
+    if [ "$STRICT" = 1 ]; then tier_fail models "tmdl-check did not finish (exit $rc): $why"; else tier_skip models "tmdl-check did not finish (exit $rc): $why"; fi
   fi
 }
 

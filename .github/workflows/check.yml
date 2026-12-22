@@ -313,10 +313,14 @@ jobs:
         run: bash test/codex-cli/test-cross-review-script.sh
 
       # The guards block when grep fails, so BSD grep must accept every pattern.
+      # The system tools go first: a newer bash or GNU grep may be ahead on PATH.
       # The `check` job covers GNU grep.
       - name: safety guards (bash 3.2, BSD grep)
         if: runner.os == 'macOS'
         run: |
+          export PATH="/usr/bin:/bin:$PATH"
+          bash --version
+          grep --version
           bash test/safety/test-scan-secrets.sh
           bash test/safety/test-block-dangerous-bash.sh
 

@@ -60,10 +60,10 @@ if ! printf '%s' "$payload" | bash "$HOOK" >/dev/null 2>&1; then
   echo "FAIL: should have allowed a long harmless command"; fail=1
 fi
 
-# A grep that fails has not cleared the command.
+# A grep that fails has not cleared the command, even if it printed a count of 0.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-printf '#!/usr/bin/env bash\nexit 2\n' > "$tmp/grep"
+printf '#!/usr/bin/env bash\necho 0\nexit 2\n' > "$tmp/grep"
 chmod +x "$tmp/grep"
 if printf '%s' '{"tool_input":{"command":"ls"}}' | PATH="$tmp:$PATH" bash "$HOOK" >/dev/null 2>&1; then
   echo "FAIL: a failing grep passed for 'no match'"; fail=1
