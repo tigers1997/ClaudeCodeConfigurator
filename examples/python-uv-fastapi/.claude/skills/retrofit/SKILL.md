@@ -1,6 +1,7 @@
 ---
 name: retrofit
 description: Walk through `.claude-retrofit/REPORT.md` interactively, resolving each staged conflict from a previous `cc-configure` retrofit run. Reads the report, shows diffs per asset, and applies your decision per file (keep yours, replace, merge, rename, or skip). Use after running cc-configure on an existing project — the configurator stages anything it can't safely auto-merge; this skill walks you through.
+disable-model-invocation: true
 allowed-tools: Read Write Edit Glob Grep Bash(diff:*) Bash(cat:*) Bash(ls:*) Bash(mv:*) Bash(cp:*) Bash(rm:*) Bash(mkdir:*) Bash(rmdir:*) Bash(test:*) Bash(stat:*) Bash(find:*)
 ---
 

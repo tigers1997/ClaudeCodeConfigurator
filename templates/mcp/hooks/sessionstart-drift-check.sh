@@ -77,7 +77,7 @@ if [ -n "$added" ] || [ -n "$removed" ]; then
         joined="${joined}${sep}${p}"
         sep=" / "
     done
-    echo "cc-configure: MCP drift since last cc-configure run — $joined. Run /verify-setup for tradeoffs."
+    echo "cc-configure: MCP drift since last cc-configure run — $joined. The user can type /verify-setup for tradeoffs."
 fi
 
 # === §2 Stack drift — v2 manifests only (v1 has no stack_manifests field) ===
@@ -110,7 +110,7 @@ if [ "$mv" = "2" ]; then
             names=$(echo "$stack_removed" | paste -s -d , - | sed 's/,/, /g')
             stack_parts="${stack_parts}${sep}removed ${names}"
         fi
-        echo "cc-configure: stack drift — ${stack_parts}. Run /verify-setup for details."
+        echo "cc-configure: stack drift — ${stack_parts}. The user can type /verify-setup for details."
     fi
 
     # === §3 Command alignment (configured binary's expected manifest must be present) ===
@@ -149,7 +149,7 @@ if [ "$mv" = "2" ]; then
     done
 
     if [ -n "$cmd_mismatches" ]; then
-        echo "cc-configure: command misalignment — ${cmd_mismatches}. Run /verify-setup for details."
+        echo "cc-configure: command misalignment — ${cmd_mismatches}. The user can type /verify-setup for details."
     fi
 fi
 

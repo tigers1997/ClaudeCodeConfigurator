@@ -15,6 +15,6 @@ EOF
 out=$(CLAUDE_PROJECT_DIR="$tmp" bash templates/mcp/hooks/sessionstart-drift-check.sh 2>&1)
 echo "$out" | grep -q "1 added (shadcn)" \
     || { echo "FAIL: expected '1 added (shadcn)' in output, got: $out"; exit 1; }
-echo "$out" | grep -q "Run /verify-setup for tradeoffs" \
+echo "$out" | grep -q "The user can type /verify-setup for tradeoffs" \
     || { echo "FAIL: missing /verify-setup pointer in output: $out"; exit 1; }
 echo "PASS: one added server → expected one-line summary"

@@ -1,6 +1,7 @@
 ---
 name: guard
 description: Protect specific paths/globs from edits during the session. Adds path patterns to .claude/.guarded; the microbit-enforcer hook rejects Write/Edit on matching paths.
+disable-model-invocation: true
 ---
 
 # /guard

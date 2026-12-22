@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
-  "written_at": "2026-12-21T20:35:07Z",
+  "written_at": "2026-12-21T22:10:14Z",
   "written_by": "cc-configure 2.7.0",
-  "written_by_sha": "125a3bb",
+  "written_by_sha": "5e85410",
   "mcp_servers": [],
   "stack_manifests": [],
   "check_commands": {
