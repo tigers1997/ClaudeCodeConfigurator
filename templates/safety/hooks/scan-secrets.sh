@@ -18,8 +18,12 @@ esac
 # Regex patterns for common secrets.
 PATTERNS=(
   'AKIA[0-9A-Z]{16}'                                    # AWS access key
-  'sk-[A-Za-z0-9]{20,}'                                 # OpenAI / Anthropic-ish
-  'ghp_[A-Za-z0-9]{20,}'                                # GitHub PAT
+  'sk-[A-Za-z0-9]{20,}'                                 # OpenAI, old format
+  # Anthropic and OpenAI. No letter may come before it, which keeps names like
+  # "task-ant-colony-..." out, unless that letter ends an escape (\n, %3D).
+  '(^|[^A-Za-z]|\\[nrt]|%[0-9A-Fa-f]{2})sk-(ant|proj|svcacct|service|admin)-[A-Za-z0-9_-]{40,}'
+  # GitHub: classic and app tokens, fine-grained, stateless ghs_<app id>_<JWT>.
+  'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9]{20,}_[A-Za-z0-9]{20,}|ghs_[0-9]+_eyJ'
   'xox[abpr]-[A-Za-z0-9-]{10,}'                         # Slack
   '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----'     # private keys
   'glpat-[A-Za-z0-9_\-]{20,}'                           # GitLab PAT
