@@ -33,6 +33,11 @@ cat > "$tmp/bin/apt-cache" <<'STUB'
 [ "$1" = search ] || exit 0
 for ((i = 1; i <= ${SIBLINGS:-0}; i++)); do echo "python3-module-$i - a module"; done
 STUB
+# apk: nothing is installed, and the repositories have nodejs.
+cat > "$tmp/bin/apk" <<'STUB'
+#!/usr/bin/env bash
+[ "$1" = search ] && echo nodejs || exit 1
+STUB
 printf '#!/usr/bin/env bash\nexit 1\n' > "$tmp/bin/pg_config"
 chmod +x "$tmp/bin/"*
 
@@ -62,5 +67,6 @@ for cmd in "dnf install no-such-pkg" "dnf install @development-tools" "dnf insta
   ! grep -q 'DENIED' "$tmp/err" || { echo "FAIL: $cmd: says DENIED but passes"; cat "$tmp/err"; exit 1; }
 done
 run 0 "an apt cache that cannot be read" "$tmp/plain"  "apt install htop" BROKEN=1
+run 0 "an apk package not installed yet" "$tmp/plain"  "apk add nodejs"
 
 echo "PASS: a missing package is denied whatever fails while the hook explains why, and passes with a note when the search for similar names fails"

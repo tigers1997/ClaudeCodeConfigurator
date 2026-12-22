@@ -65,5 +65,7 @@ _check_pacman() {
 _check_apk() {
   local pkg="$1"
   command -v apk >/dev/null 2>&1 || return 2
-  apk info -e "$pkg" >/dev/null 2>&1
+  # -e asks whether the package is installed. "No" says nothing about the
+  # repositories, so it is inconclusive, not missing.
+  apk info -e "$pkg" >/dev/null 2>&1 || return 2
 }
