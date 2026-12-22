@@ -23,7 +23,7 @@ MODULES = [
     {
         "id": "safety",
         "title": "Safety hooks + bypass lockout",
-        "description": "PreToolUse hooks (block dangerous bash: rm -rf, sudo, curl | sh, force push, hard reset; gate apt/brew/dnf/yum/pacman/apk install for packages not in any configured repo) + scan Write/Edit for secrets. Also sets permissions.disableBypassPermissionsMode='disable' so --dangerously-skip-permissions cannot be used in this project.",
+        "description": "PreToolUse hooks (block dangerous bash: rm -rf, sudo, curl | sh, force push, hard reset; gate apt/brew/dnf/yum/pacman install for packages not in any configured repo) + scan Write/Edit for secrets. Also sets permissions.disableBypassPermissionsMode='disable' so --dangerously-skip-permissions cannot be used in this project.",
         "paths": [
             "safety/hooks/block-dangerous-bash.sh",
             "safety/hooks/scan-secrets.sh",

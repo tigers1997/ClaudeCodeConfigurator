@@ -110,7 +110,7 @@ Catches: `rm -rf /`, `rm -rf ~`, `rm -rf .`, fork bombs, `mkfs`, `dd of=/dev/…
 **`PreToolUse` on Write/Edit — scan for secrets**
 Parses the payload, checks the destination path and content against secret patterns. See `templates/safety/hooks/scan-secrets.sh`.
 
-Catches: `.env` writes, API keys (AWS, OpenAI, GitHub, GitLab, Slack), private keys, JWTs.
+Catches: `.env` writes, API keys and tokens (Anthropic, AWS, GitHub, GitLab, OpenAI, Slack), private keys, JWTs.
 
 ### Nice-to-have
 
@@ -129,7 +129,7 @@ Writes a summary of the session to `.claude/logs/` before compression happens. R
 - **Use `$CLAUDE_PROJECT_DIR`** for absolute paths; don't rely on cwd.
 - **Don't block on non-critical checks.** Exit 0 and emit additionalContext instead. Exit 2 is a last resort — and the only non-zero code that blocks; exit 1 is a non-blocking error and the action proceeds.
 - **Guards fail closed.** The shipped `PreToolUse` guards carry `onFailure: "block"` (CC 2.1.295+): a guard that cannot start, times out or exits with an unexpected code refuses the call instead of waving it through. Put it on policy hooks only; a formatter or an advisory check stays fail-open.
-- **Don't pipe into `grep -q` or `head` under `pipefail`.** They stop reading early, the writer dies of SIGPIPE, and a match comes back as a failure. Use `grep -q PATTERN <(command)`, or `grep -c`, which reads to the end. `grep` exits 1 for "no match" and 2 for an error, so a guard lets a call through on 1 only.
+- **Don't pipe into `grep -q` or `head` under `pipefail`.** They stop reading early, the writer dies of SIGPIPE, and a match comes back as a failure. Use `grep -q PATTERN <(command)`, or `grep -c`, which reads to the end. `<(command)` also hides the command's own failure: where that matters, store its output in a variable first. `grep` exits 1 for "no match" and 2 for an error, so a guard lets a call through on 1 only.
 - **Timeout defensively.** Set `"timeout": 10` on fast hooks; 60-120 on things that might genuinely take time. Under `onFailure: "block"` a timeout is a block, so leave headroom for a cold shell start.
 - **Don't print anything you don't want in the transcript.** Stdout may be injected. Write logs to files.
 

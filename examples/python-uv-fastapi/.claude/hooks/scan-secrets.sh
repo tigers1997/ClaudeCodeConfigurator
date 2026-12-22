@@ -18,8 +18,11 @@ esac
 # Regex patterns for common secrets.
 PATTERNS=(
   'AKIA[0-9A-Z]{16}'                                    # AWS access key
-  'sk-[A-Za-z0-9]{20,}'                                 # OpenAI / Anthropic-ish
-  'ghp_[A-Za-z0-9]{20,}'                                # GitHub PAT
+  'sk-[A-Za-z0-9]{20,}'                                 # OpenAI, old format
+  # Anthropic and OpenAI. The letter check keeps "task-ant-colony-..." out.
+  '(^|[^A-Za-z])sk-(ant|proj|svcacct|service|admin)-[A-Za-z0-9_-]{40,}'
+  # GitHub. The stateless ghs_<app id>_<JWT> is caught by the JWT pattern.
+  '(gh[pousr]|github_pat)_[A-Za-z0-9]{20,}'
   'xox[abpr]-[A-Za-z0-9-]{10,}'                         # Slack
   '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----'     # private keys
   'glpat-[A-Za-z0-9_\-]{20,}'                           # GitLab PAT

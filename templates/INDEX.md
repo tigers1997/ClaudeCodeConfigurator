@@ -22,7 +22,7 @@ CLAUDE.md template (populated from the intake form), .claude/settings.json with 
 
 ## `safety`
 
-PreToolUse hooks (block dangerous bash: rm -rf, sudo, curl | sh, force push, hard reset; gate apt/brew/dnf/yum/pacman/apk install for packages not in any configured repo) + scan Write/Edit for secrets.
+PreToolUse hooks (block dangerous bash: rm -rf, sudo, curl | sh, force push, hard reset; gate apt/brew/dnf/yum/pacman install for packages not in any configured repo) + scan Write/Edit for secrets.
 
 | Template | Installs to |
 |---|---|
