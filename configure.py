@@ -947,28 +947,39 @@ def find_mixed_wildcard_rules() -> list:
     return found
 
 
+FREE_TEXT_FRONTMATTER_KEYS = ("description", "argument-hint", "when_to_use")
+
+
 def find_unsafe_frontmatter_values() -> list:
-    """Top-level frontmatter values in shipped Markdown templates that YAML
-    cannot read as written: an unquoted value containing `: ` or ending in `:`
-    (a second mapping indicator, so the parse fails), containing ` #` (the rest
-    becomes a comment and is dropped), or starting with a reserved indicator
-    such as `@`, a backtick or `- `. Skill, agent and rule frontmatter is YAML,
-    so such a description breaks or truncates without an error at scaffold
-    time. Quoted, block and flow values are left alone. Returns (source, key)
-    tuples."""
+    """Free-text frontmatter values (FREE_TEXT_FRONTMATTER_KEYS) in shipped
+    Markdown templates that YAML cannot read as written. An unquoted value,
+    continuation lines included, that contains `: ` or ends in `:` is a second
+    mapping indicator, so the parse fails; ` #` turns the rest into a comment;
+    a value starting with `#` is read as empty; `@`, a backtick, `- ` and
+    similar first characters are reserved. Skill, agent and rule frontmatter
+    is YAML, so such a description breaks or vanishes without an error at
+    scaffold time. `{{placeholders}}` are checked as a plain word; quoted,
+    block and flow values, and typed keys such as `model:` or
+    `disable-model-invocation: true # note`, are left alone. Returns
+    (source, key) tuples."""
     import re
     found = []
     for f in sorted(TEMPLATE_DIR.rglob("*.md")):
-        fm = _frontmatter_block(f.read_text(encoding="utf-8"))
-        for line in fm.splitlines():
+        lines = _frontmatter_block(f.read_text(encoding="utf-8")).splitlines()
+        for i, line in enumerate(lines):
             m = re.match(r"([A-Za-z][\w-]*):[ \t]+(\S.*)$", line)
-            if not m or "{{" in line:
+            if not m or m.group(1) not in FREE_TEXT_FRONTMATTER_KEYS:
                 continue
             value = m.group(2).rstrip()
             if value[0] in "'\"[{|>":
                 continue
+            for cont in lines[i + 1:]:
+                if cont.strip() and cont[:1] not in (" ", "\t"):
+                    break
+                value += " " + cont.strip()
+            value = re.sub(r"\{\{\w+\}\}", "X", value).rstrip()
             if (": " in value or value.endswith(":") or " #" in value
-                    or value[0] in "@`*&!%" or value.startswith(("- ", "? "))):
+                    or value[0] in "#@`*&!%" or value.startswith(("- ", "? "))):
                 found.append((f"templates/{f.relative_to(TEMPLATE_DIR).as_posix()}", m.group(1)))
     return found
 
@@ -1566,8 +1577,8 @@ def run_check() -> int:
                     "name shadows it, as /review did; rename the skill")
     for source, key in find_unsafe_frontmatter_values():
         err(source, f"frontmatter `{key}:` has an unquoted value YAML cannot read as "
-                    "written (`: `, a trailing `:`, ` #`, or a reserved first character) "
-                    "— quote the value or reword it")
+                    "written (`: `, a trailing `:`, ` #`, or a reserved first character "
+                    "such as `#`) — quote the value or reword it")
     for source, rule in find_mixed_wildcard_rules():
         err(source, f"permission rule {rule!r} mixes `*` with a trailing `:*`, which "
                     "Claude Code matches as a literal prefix — write it as the pair "

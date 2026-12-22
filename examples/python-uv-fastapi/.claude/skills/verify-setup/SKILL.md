@@ -83,7 +83,7 @@ Audit the current project's `.claude/` directory. Produce a checklist report. Do
 - `.claude-config.json` tracked by git → ⚠ (safe to commit, but it clutters diffs).
 
 ### 7. Orphan primitives
-- A skill's `agent:` frontmatter naming an agent with no `.claude/agents/<name>.md` → broken reference.
+- A skill's `agent:` naming an agent that is neither built in (`Plan`, `Explore`, `general-purpose`) nor in `.claude/agents/` or `~/.claude/agents/` → broken reference.
 - `.claude/skills/*/SKILL.md` without `name:` or `description:` frontmatter → invalid.
 
 ### 8. Repo URL placeholder
@@ -199,7 +199,7 @@ Suggested next actions:
 4. Add disableAutoMode: "disable" to ~/.claude/settings.json (docs/11 § Once per machine).
 ```
 
-Each row: `[ ✓ | ⚠ | ✗ | - ]`, the check name, the finding in one line, in check order. A check that defines several rows (17) reports each; the example shows a subset.
+Each row: `[ ✓ | ⚠ | ✗ | - ]`, the check name, the finding in one line, in check order. A check that defines several rows (e.g. 17) reports each; the example shows a subset.
 
 ## When to skip a check
 

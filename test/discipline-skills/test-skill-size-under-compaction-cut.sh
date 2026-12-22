@@ -14,7 +14,7 @@ set -euo pipefail
 limit=20000
 fail=0
 while IFS= read -r -d '' f; do
-    size=$(wc -c < "$f")
+    size=$(tr -d '\r' < "$f" | wc -c)  # LF bytes, as scaffolded; a CRLF checkout adds one per line
     if [ "$size" -ge "$limit" ]; then
         echo "FAIL: $f is $size bytes (limit $limit) — move sections into references/"
         fail=1
