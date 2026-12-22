@@ -20,6 +20,8 @@ After that, each turn adds:
 - File content Claude reads.
 - Conversation history, compacted as it grows.
 
+All of it is re-sent on every turn, and the unchanged start of each request is read from the prompt cache at the cheaper cached-token rate; see [The prompt cache](#the-prompt-cache).
+
 ## The six big levers
 
 ### 1. Keep CLAUDE.md lean
@@ -43,7 +45,10 @@ Subagents have their own system prompts and fresh context windows. That's great 
 Use `context: fork` only when the work generates a lot of tool output you don't want polluting the main thread.
 
 ### 5. Compact proactively
-- `/compact` summarizes the conversation. Run it yourself when you notice latency or before a handoff, rather than waiting for auto-compaction at ~95%.
+- `/compact` summarizes the conversation. Run it at a natural break, such as between tasks or before a handoff, so auto-compaction doesn't fire mid-task. To abandon a path, `/rewind` to an earlier turn instead: that returns to a prefix that is already cached, while a compaction builds a new one.
+- Auto-compaction fires at the **auto-compact window**, not at the model's full context window. On models with a native 1M window (Fable, Opus 4.7 and later, Sonnet 5 and later, Haiku 5.5) the default window, `auto`, is 400K since CC 2.1.334, so a session compacts at about 367K tokens; before 2.1.334 it ran to about 967K. Compacting sooner keeps later requests smaller. Some sessions still get a larger window, such as a resumed conversation that is already past 400K ([model-config docs](https://code.claude.com/docs/en/model-config#context-window-and-auto-compaction)).
+- `/autocompact` with no value shows the window. `/autocompact 1M` restores the full window for the current model, and the size is saved per model (CC 2.1.288+); a window saved for a 5.5 model does not carry over to 5.6. `claude --autocompact 500k` sets it for one launch, `autoCompactWindow` in a settings file sets it for every model, and the `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable overrides all of these. In the variable a bare number counts tokens, so `200` is raised to the 100K minimum: write `200k` (suffixes since 2.1.304). A subagent's `autoCompactWindow` frontmatter (2.1.296) can lower its own window, never raise it. `autoCompactWindow` is not in SchemaStore's settings schema yet, so an editor that validates against it may flag the key.
+- When each request carries more than about 180K tokens of system prompt, tools and instruction files, Claude Code raises the window for that conversation and says so ("Raised this conversation's auto-compact window"). Trim the tools and instruction files instead (lever 1): a smaller window can refill right after each compaction.
 - Use the `PreCompact` hook to save a durable snapshot before state is lost.
 
 ### 6. Scoped reads
@@ -58,11 +63,32 @@ Common causes:
 - **Eager skills with `disable-model-invocation: false`.** Claude scans skill descriptions at every turn to decide whether to invoke. Many skills with long descriptions = real token cost. The shipped commands that only you run — `/retrofit`, `/verify-setup`, `/freeze`, `/unfreeze`, `/guard`, `/careful`, `/sync-docs`, `/check-context`, `/session-retro` — set `disable-model-invocation: true`: you still type them, Claude no longer sees their descriptions or runs them itself (so it cannot lift a `/freeze` through `/unfreeze`; a Bash `rm` of the marker is still up to your permission mode), a scheduled task or `/loop` cannot run them, and the `small-team` scaffold's skill listing drops from 610 to 355 description words. `test/efficiency-placeholder/test-context-budget.sh` holds CLAUDE.md's length, the skill and agent descriptions (under 500 words together without `--harness` options, the scaffold's own rule) and the discipline SessionStart bootstrap to a budget.
 - **Auto-memory gone wild.** `/memory` shows what's been saved. If MEMORY.md has years of stale notes, prune it or disable auto-memory.
 
+## The prompt cache
+
+Claude Code re-sends the whole context on every turn: the system prompt and tool definitions, then CLAUDE.md, auto memory and unscoped rules, then the conversation. The API caches by exact prefix match, so the part that did not change is read at the cached-token rate and only the new part is processed in full. A change anywhere in the prefix reprocesses everything after it; there is no per-file caching ([prompt-caching docs](https://code.claude.com/docs/en/prompt-caching)).
+
+**How long it stays warm.** Each cache hit resets the timer. On a Claude subscription within its included usage, the main conversation gets a one-hour cache, and subagents, compaction and other side requests get five minutes. With an API key, a cloud provider, or usage credits past the plan's limit, every request gets five minutes. Since CC 2.1.242, `promptCacheTtl` (main conversation) and `subagentPromptCacheTtl` (everything else) take `5m` or `1h`. With an API key, `"promptCacheTtl": "1h"` keeps the cache through longer breaks, at a higher cache-write rate. Neither key is in SchemaStore's schema yet.
+
+**What makes the next turn re-read everything.** Each of these costs one slower, more expensive turn:
+- Switching models with `/model`: each model has its own cache. Pick the model at the start of a session.
+- Changing the effort level. Fable 5.1+, Opus 5.5+, Sonnet 5.5+ and Haiku 5.5 keep the cache with an API key or a subscription; on Bedrock, Google Cloud or a Claude apps gateway they keep it from CC 2.1.347. Setting `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` turns that off.
+- Turning fast mode on or off.
+- Adding or removing tool definitions that load up front, such as an MCP server with `alwaysLoad: true` connecting. With tool search on, the default, the tool list from the conversation's first request holds for the whole conversation.
+- `/compact` or auto-compaction, since the summary is a new, shorter prefix.
+- Upgrading Claude Code: the first conversation after an upgrade builds its cache from the top.
+
+**What keeps it:** editing files, editing CLAUDE.md mid-session, changing the permission mode or output style, invoking skills, `/rewind`, and spawning a subagent. A plugin's skills, commands, agents and hooks never invalidate it. Claude Code reads the root and user CLAUDE.md at session start, so a mid-session edit takes effect after `/clear`, `/compact` or a restart.
+
+**Idle compaction.** Since CC 2.1.299, a terminal conversation of 200K+ tokens on the one-hour cache, left idle for about 54 minutes, is compacted before the cache expires, so the next message doesn't reprocess it all. To keep the full history, set `"idleCompaction": false` (2.1.290+; `settings.local.json.example` ships the stub) or use the Idle compaction row in `/config`.
+
+**Checking it.** `/cost` (or `/usage`) shows a `Prompt cache (main)` line after the first response (CC 2.1.251+): the session's hit ratio, misses, whether the cache is warm, and from 2.1.260 the likely cause of the last miss. Status line scripts get the same numbers in a `prompt_cache` object. Many reads and few writes means the cache is working; writes that stay high turn after turn mean something keeps changing the prefix. The `DISABLE_PROMPT_CACHING*` variables are for debugging; leave them unset.
+
 ## How to measure
 
 Every session:
-- `/context` → see what's loaded (CLAUDE.md, rules, tools, memory).
-- `/cost` → see spend-to-date.
+- `/context` → see what's loaded (CLAUDE.md, rules, tools, memory). Its percentages are shares of the auto-compact window, not of the full context window.
+- `/cost` → see spend-to-date and the prompt-cache line.
+- `/autocompact` → see the auto-compact window the session uses.
 
 Do a "context budget review" monthly:
 - Open a fresh session in your project.
@@ -107,5 +133,6 @@ Effort is saved per model since CC 2.1.251, and the 5.5 generation reset the def
 - [ ] `/context` shows MCP tool definitions under ~3k tokens (easy with deferral on; if it's far above, check for `alwaysLoad`).
 - [ ] No subagent descriptions over ~50 words.
 - [ ] `PreCompact` hook snapshots session state.
+- [ ] Model and effort are picked at the start of a session, not switched mid-task.
 - [ ] `/cost` and `/context` checked at least weekly.
 - [ ] Auto-memory MEMORY.md pruned this quarter.
