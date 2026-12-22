@@ -64,7 +64,8 @@ PY
 
 # --- A project scaffolded with --hook-shell powershell, now on Linux (WSL).
 tmp3=$(mktemp -d)
-trap "rm -rf $tmp $tmp2 $tmp3" EXIT
+tmp4=$(mktemp -d)
+trap "rm -rf $tmp $tmp2 $tmp3 $tmp4" EXIT
 python3 configure.py --persona solo-experienced --yes --dir "$tmp3" >/dev/null
 cp "$tmp3/.claude/settings.json" "$tmp3/fresh.json"
 python3 - "$tmp3" <<'PY'
@@ -91,31 +92,52 @@ for groups in s["hooks"].values():
         h["shell"] = "powershell"
         swapped += 1
 assert swapped == 7, swapped
-s["hooks"]["PreToolUse"][0]["hooks"].append({"type": "command", "command": "pwsh ./mine.ps1"})
+H = s["hooks"]
+# The user's own: a hook, a wrapper around a shipped script, and a longer timeout.
+H["PreToolUse"][0]["hooks"].append({"type": "command", "command": "pwsh ./mine.ps1"})
+H["PostToolUse"][0]["hooks"].append({"type": "command", "shell": "powershell",
+    "command": "& " + root + 'hooks\\format-on-write.ps1"; ./mine'})
+H["Stop"][0]["hooks"][0]["timeout"] = 300
+# Switching back to bash used to leave both entries.
+H["PreCompact"][0]["hooks"].append({"type": "command", "timeout": 15,
+    "command": '"$CLAUDE_PROJECT_DIR"/.claude/hooks/pre-compact-snapshot.sh'})
 p.write_text(json.dumps(s))
 c = d / ".claude-config.json"
 cfg = json.loads(c.read_text())
 cfg["formValues"]["hook_shell"] = "powershell"
 c.write_text(json.dumps(cfg))
 PY
+# A clone has no saved answers. This run brings the PreToolUse hook of the
+# commands module, but not the two guards of the safety module.
+cp -r "$tmp3/." "$tmp4"; rm "$tmp4/.claude-config.json"
+python3 configure.py --modules core,commands --yes --dir "$tmp4" >/dev/null
+grep -q 'microbit-enforcer\.sh' "$tmp4/.claude/settings.json" || { echo "FAIL: the commands module's hook was not switched"; exit 1; }
+for guard in block-dangerous-bash scan-secrets; do
+  grep -q "$guard" "$tmp4/.claude/settings.json" || { echo "FAIL: a run without the safety module removed $guard"; exit 1; }
+done
+out=$(python3 configure.py --persona solo-experienced --yes --dir "$tmp4")
+grep -q "switched 5 PowerShell hook.*scan-secrets\.ps1" <<<"$out" || { echo "FAIL: a clone is not told which files are left over"; echo "$out"; exit 1; }
+
 out=$(python3 configure.py --yes --dir "$tmp3")
-grep -q "bash hooks" <<<"$out" || { echo "FAIL: no notice that the PowerShell hooks were replaced"; echo "$out"; exit 1; }
-grep -q "removed 7 retired configurator default" <<<"$out" || { echo "FAIL: wrong count of retired entries"; grep -i retired <<<"$out"; exit 1; }
+grep -q "hook_shell: powershell was removed" <<<"$out" || { echo "FAIL: no notice about the saved hook_shell answer"; echo "$out"; exit 1; }
+grep -q "switched 7 PowerShell hook" <<<"$out" || { echo "FAIL: wrong count of switched entries"; echo "$out"; exit 1; }
 python3 - "$tmp3" <<'PY'
 import json, sys
 from pathlib import Path
 d = Path(sys.argv[1])
 def entries(path):
-    return sorted((event, g.get("matcher") or "", h["command"], h.get("onFailure") or "")
+    return sorted((event, g.get("matcher") or "", h["command"], h.get("onFailure") or "", h.get("timeout") or 0)
                   for event, groups in json.loads(path.read_text())["hooks"].items()
                   for g in groups for h in g["hooks"])
 got, want = entries(d / ".claude" / "settings.json"), entries(d / "fresh.json")
-mine = [e for e in got if e[2] == "pwsh ./mine.ps1"]
-assert len(mine) == 1, "the user's own PowerShell hook was removed"
-got.remove(mine[0])
-assert got == want, ("hooks differ from a fresh scaffold", set(got) ^ set(want))
+mine = [e for e in got if "mine" in e[2]]
+assert len(mine) == 2, ("the user's own PowerShell hooks changed", mine)
+stop = [e for e in got if e[0] == "Stop"]
+assert [e[4] for e in stop] == [300], ("the user's longer timeout is gone", stop)
+got = sorted([e for e in got if e not in mine + stop] + [e for e in want if e[0] == "Stop"])
+assert got == want, ("hooks differ from a fresh scaffold", got, want)
 assert "hook_shell" not in json.loads((d / ".claude-config.json").read_text())["formValues"]
-print("  migrated: PowerShell entries replaced by the bash ones, the user's own hook kept")
+print("  migrated: PowerShell entries switched to bash; the user's own hooks and timeout kept")
 PY
 
 echo "PASS: retired defaults migrate out on retrofit; the user's own settings are preserved"

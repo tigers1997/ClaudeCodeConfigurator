@@ -272,8 +272,8 @@ def load_config(path: Path) -> dict:
     form_values = {**default_form_values(), **raw.get("formValues", {})}
     if form_values.pop("hook_shell", None) == "powershell":
         deprecations.append(
-            "hook_shell: powershell was removed with Windows support, so this run installs "
-            "the bash hooks. Delete the leftover .claude/hooks/*.ps1 files.")
+            "hook_shell: powershell was removed with Windows support; the hooks this run "
+            "installs are bash.")
     out = {
         "formValues": form_values,
         "selected": selected,
@@ -2297,7 +2297,7 @@ RETIRED_DENY_RULES = ("Write(.env)", "Write(.env.*)")
 # Until 2026-12-22 `--hook-shell powershell` installed these six hooks as .ps1
 # files. Such an entry cannot start on Linux, and the guards among them fail
 # closed, so in a project moved into WSL every Bash call and edit is refused. A
-# re-run removes the entries; the merge then adds the bash ones.
+# re-run switches the entries to bash.
 RETIRED_PS1_HOOKS = ("block-dangerous-bash", "scan-secrets", "format-on-write",
                      "stop-run-checks", "pre-compact-snapshot", "microbit-enforcer")
 # Hook timeouts a prior release shipped, by script name. A retrofit raises a
@@ -2307,35 +2307,47 @@ RETIRED_PS1_HOOKS = ("block-dangerous-bash", "scan-secrets", "format-on-write",
 PRIOR_SHIPPED_HOOK_TIMEOUTS = {"microbit-enforcer.sh": (5,)}
 
 
-def _is_retired_ps1_hook(hook) -> bool:
-    cmd = hook.get("command") if isinstance(hook, dict) else None
-    return isinstance(cmd, str) and (
-        any(f"\\.claude\\hooks\\{name}.ps1" in cmd for name in RETIRED_PS1_HOOKS)
-        # The one hook that is a command, not a script: clearing the markers.
-        or (cmd.startswith("Remove-Item ") and "\\.claude\\.frozen" in cmd))
+def _retired_ps1_command(cmd: str):
+    """What `--hook-shell powershell` wrote in place of the bash command `cmd`,
+    or None for a hook that stayed bash."""
+    root = '"$env:CLAUDE_PROJECT_DIR\\.claude\\'
+    stem = cmd.rsplit("/", 1)[-1][:-3]
+    if cmd.endswith(".sh") and stem in RETIRED_PS1_HOOKS:
+        return ("powershell -NoProfile -ExecutionPolicy Bypass -File "
+                f'{root}hooks\\{stem}.ps1"; exit $LASTEXITCODE')
+    if cmd.startswith("rm -f ") and "/.claude/.frozen" in cmd:  # clears the markers
+        return ("Remove-Item -Force -ErrorAction SilentlyContinue "
+                + ",".join(f'{root}{m}"' for m in (".frozen", ".guarded", ".careful")))
+    return None
 
 
-def _drop_retired_ps1_hooks(hooks):
-    """Take the retired PowerShell entries out of a settings `hooks` object,
-    with any group or event that leaves empty. Returns (hooks, removed)."""
-    out, removed = {}, 0
-    for event, groups in hooks.items():
-        if not isinstance(groups, list):
-            out[event] = groups
-            continue
-        kept_groups = []
+def _switch_retired_ps1_hooks(hooks: dict, new_hooks: dict):
+    """Point the retired PowerShell entries in a settings `hooks` object at the
+    bash command `new_hooks` ships for the same hook. Only the exact command a
+    prior release wrote is switched, and a timeout the user set stays. An entry
+    whose module this run does not install is left alone: dropping it could take
+    a guard away. Returns (hooks, the bash commands switched to)."""
+    hooks, switched = json.loads(json.dumps(hooks)), []
+    for event, new_groups in new_hooks.items():
+        to_bash = {_retired_ps1_command(c): c for g in new_groups for c in _hook_commands(g)}
+        groups = [g for g in hooks.get(event) or []
+                  if isinstance(g, dict) and isinstance(g.get("hooks"), list)]
         for g in groups:
-            inner = g.get("hooks") if isinstance(g, dict) else None
-            retired = [h for h in inner if _is_retired_ps1_hook(h)] if isinstance(inner, list) else []
-            if retired:
-                removed += len(retired)
-                g = dict(g, hooks=[h for h in inner if h not in retired])
-                if not g["hooks"]:
-                    continue
-            kept_groups.append(g)
-        if kept_groups or not groups:
-            out[event] = kept_groups
-    return (out, removed) if removed else (hooks, 0)
+            kept = []
+            for h in g["hooks"]:
+                old = h.get("command") if isinstance(h, dict) else None
+                bash = to_bash.get(old) if isinstance(old, str) else None
+                if bash:
+                    switched.append(bash)
+                    # Both entries are there after a switch back to bash: keep one.
+                    if any(bash in _hook_commands(o) for o in groups
+                           if o.get("matcher") == g.get("matcher")):
+                        continue
+                    h["command"] = bash
+                    h.pop("shell", None)
+                kept.append(h)
+            g["hooks"] = kept
+    return hooks, switched
 
 
 def deep_merge_settings(existing: dict, new: dict):
@@ -2362,19 +2374,20 @@ def deep_merge_settings(existing: dict, new: dict):
         a command is only appended when absent from every same-matcher group,
         so a different command or a tweaked timeout under the same matcher is
         preserved. Exact whole-group duplicates from the pre-fix N+1 bug are
-        still collapsed (self-heal).
+        still collapsed (self-heal). PowerShell entries a prior release wrote
+        are switched to bash first (_switch_retired_ps1_hooks).
       - env: dict merge with existing keys winning on collision (preserves
         user's deliberate overrides).
       - statusLine, model: preserve existing if set; otherwise use new.
       - Unknown top-level keys: pass through verbatim from existing.
       - Retired configurator defaults (RETIRED_PROJECT_AUTOMODE, the
-        RETIRED_DENY_RULES strings, the RETIRED_PS1_HOOKS entries): removed
-        when they match what a prior release shipped; user-edited variants of
-        the first two survive.
+        RETIRED_DENY_RULES strings): removed when they match exactly what a
+        prior release shipped; user-edited variants survive.
     """
     out = dict(existing)
     counts = {"perms_added": 0, "hook_groups_added": 0, "hook_cmds_added": 0, "env_added": 0,
               "retired": 0}
+    switched = []
 
     if out.get("autoMode") == RETIRED_PROJECT_AUTOMODE:
         del out["autoMode"]
@@ -2410,8 +2423,7 @@ def deep_merge_settings(existing: dict, new: dict):
         out["permissions"] = out_perms
 
     if "hooks" in new:
-        out_hooks, removed = _drop_retired_ps1_hooks(dict(out.get("hooks", {})))
-        counts["retired"] += removed
+        out_hooks, switched = _switch_retired_ps1_hooks(dict(out.get("hooks", {})), new["hooks"])
         for event, new_groups in new["hooks"].items():
             existing_groups = out_hooks.get(event, [])
             merged, g_added, c_added = _merge_hook_groups(existing_groups, new_groups)
@@ -2442,7 +2454,12 @@ def deep_merge_settings(existing: dict, new: dict):
            f"{counts['env_added']} env var(s)")
     if counts["retired"]:
         msg += (f"; removed {counts['retired']} retired configurator default(s) "
-                "(project-scope autoMode, Write(.env*) deny rules, PowerShell hooks)")
+                "(project-scope autoMode, Write(.env*) deny rules)")
+    if switched:
+        files = sorted({c.rsplit("/", 1)[-1][:-3] + ".ps1" for c in switched if c.endswith(".sh")})
+        msg += (f"; switched {len(switched)} PowerShell hook(s) to bash; the shipped hooks no longer "
+                f"use these files in .claude/hooks/: {', '.join(files)} (carry over any change "
+                "of yours before deleting them)")
     if counts.get("mode"):
         msg += "; " + counts["mode"]
     return out, msg
