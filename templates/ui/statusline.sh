@@ -35,7 +35,12 @@ except Exception:
 model_blk = data.get("model") or {}
 model = model_blk.get("display_name") or model_blk.get("id") or "?"
 cwd = data.get("cwd") or ""
-ctx_pct = ((data.get("usage") or {}).get("context") or {}).get("used_pct", "?")
+# context_window.used_percentage: share of the auto-compact window in use
+# (of the full window before CC 2.1.336, or with auto-compact off). It is null
+# early in a session; that, or any other non-number (bools too), shows as "?".
+ctx_win = data.get("context_window")
+pct = ctx_win.get("used_percentage") if isinstance(ctx_win, dict) else None
+ctx_pct = f"{pct:.0f}" if type(pct) in (int, float) else "?"
 # 2.1.119+: may arrive on stdin. Empty → hidden (older versions unchanged).
 effort = (data.get("effort") or {}).get("level", "") or ""
 thinking = bool((data.get("thinking") or {}).get("enabled"))

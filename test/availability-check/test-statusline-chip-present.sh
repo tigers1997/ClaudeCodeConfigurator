@@ -11,8 +11,8 @@ trap "rm -rf $tmp" EXIT
 mkdir -p "$tmp/.claude/hooks/_lib"
 cp "$LIB_SRC" "$tmp/.claude/hooks/_lib/detect_tool_versions.sh"
 
-# Real statusline stdin shape: { model.display_name, cwd, usage.context.used_pct }
-input='{"model":{"display_name":"sonnet-4-6"},"cwd":"'"$tmp"'","usage":{"context":{"used_pct":12}}}'
+# Statusline stdin shape (code.claude.com/docs/en/statusline): model.display_name, cwd, context_window.used_percentage
+input='{"model":{"display_name":"sonnet-4-6"},"cwd":"'"$tmp"'","context_window":{"used_percentage":12}}'
 out=$(printf '%s' "$input" | CLAUDE_PROJECT_DIR="$tmp" bash "$STATUSLINE" 2>&1)
 echo "got: $out"
 

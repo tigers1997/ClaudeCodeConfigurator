@@ -10,7 +10,7 @@ trap "rm -rf $tmp" EXIT
 mkdir -p "$tmp/.claude/hooks/_lib"
 cp "$LIB_SRC" "$tmp/.claude/hooks/_lib/detect_tool_versions.sh"
 
-input='{"model":{"display_name":"sonnet-4-6"},"cwd":"'"$tmp"'","usage":{"context":{"used_pct":12}}}'
+input='{"model":{"display_name":"sonnet-4-6"},"cwd":"'"$tmp"'","context_window":{"used_percentage":12}}'
 out=$(printf '%s' "$input" | CLAUDE_PROJECT_DIR="$tmp" CC_STATUSLINE_NO_VERSION_CHIP=1 bash "$STATUSLINE" 2>&1)
 plain=$(printf '%s' "$out" | sed 's/\x1b\[[0-9;]*m//g')
 echo "got: $plain"
