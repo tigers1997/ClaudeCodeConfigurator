@@ -25,6 +25,7 @@ hook, broken_grep = sys.argv[1:3]
 a = "Ab3" * 40
 dashed = "Ab3-x_9Z" * 12  # new keys may hold dashes and underscores
 jwt = "eyJ" + a[:30] + ".eyJ" + a[:30] + "." + a[:20]
+short_jwt = "eyJ" + a[:17] + ".eyJ" + a[:30] + "." + a[:20]  # a header with nothing but "alg"
 secrets = {
     "AWS access key": "AKIA" + "Q7" * 8,
     "OpenAI key, old format": "sk-" + a[:48],
@@ -41,7 +42,7 @@ secrets = {
     "GitHub OAuth token": "gho" + "_" + a[:36],
     "GitHub App user token": "ghu" + "_" + a[:36],
     "GitHub App installation token": "ghs" + "_" + a[:36],
-    "GitHub App installation token, stateless": "ghs" + "_123456_" + jwt,
+    "GitHub App installation token, stateless": "ghs" + "_123456_" + short_jwt,
     "GitHub App refresh token": "ghr" + "_" + a[:76],
     "GitHub fine-grained token": "github" + "_pat_" + a[:22] + "_" + a[:59],
     "Slack token": "xoxb" + "-1234567890-" + a[:24],
@@ -59,6 +60,7 @@ harmless = [
     "disk-service-monitor-deployment-for-the-staging-environment",
     "ghs_installation_access_token_for_the_app = None",
     "github_pat_rotation_script_for_the_platform_team.sh",
+    "token: github" + "_pat_" + a[:22] + "_...",
     "ANTHROPIC_API_KEY=" + "sk-" + "ant-api03-...",
     "OPENAI_API_KEY=" + "sk-" + "proj-<your key>",
 ]
@@ -80,6 +82,9 @@ for name, value in secrets.items():
         bad.append("%s let through" % name)
     if run(line + filler) != 2:
         bad.append("%s let through when more text follows it" % name)
+    if value.startswith("sk-"):  # these need a boundary, and an escape ends in a letter
+        bad += ["%s let through after %s" % (name, esc) for esc in ("\\n", "\\t", "%3D")
+                if run("a = 'text" + esc + value + "'\n") != 2]
 if run("hello = 1\n") != 0 or run(filler) != 0:
     bad.append("ordinary content was blocked")
 bad += ["blocked, but harmless: " + h for h in harmless if run(h + "\n") != 0]
