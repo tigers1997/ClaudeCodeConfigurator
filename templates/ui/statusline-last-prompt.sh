@@ -23,7 +23,11 @@ except Exception:
 path = data.get("transcript_path", "")
 model_blk = data.get("model") or {}
 model = model_blk.get("display_name") or model_blk.get("id") or "?"
-ctx_pct = ((data.get("usage") or {}).get("context") or {}).get("used_pct", "?")
+# context_window.used_percentage: share of the auto-compact window in use
+# (of the full window before CC 2.1.336, or with auto-compact off). It may be
+# null early in a session, which shows as "?".
+pct = (data.get("context_window") or {}).get("used_percentage")
+ctx_pct = f"{pct:.0f}" if isinstance(pct, (int, float)) else "?"
 
 last_prompt = ""
 if path and os.path.isfile(path):
