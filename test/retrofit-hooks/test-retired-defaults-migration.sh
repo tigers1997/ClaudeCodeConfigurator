@@ -113,7 +113,7 @@ PY
 # commands module, but not the two guards of the safety module.
 cp -r "$tmp3/." "$tmp4"; rm "$tmp4/.claude-config.json"
 out=$(python3 configure.py --modules core,commands --yes --dir "$tmp4")
-grep -q "5 PowerShell hook(s) stay.*scan-secrets.*--modules +git-workflow,+safety,+token-efficiency" <<<"$out" \
+grep -q "5 PowerShell hook script(s) stay.*scan-secrets.*--modules +git-workflow,+safety,+token-efficiency.*or delete" <<<"$out" \
   || { echo "FAIL: no word about the PowerShell hooks that stay"; echo "$out"; exit 1; }
 grep -q 'microbit-enforcer\.sh' "$tmp4/.claude/settings.json" || { echo "FAIL: the commands module's hook was not switched"; exit 1; }
 for guard in block-dangerous-bash scan-secrets; do
@@ -121,7 +121,7 @@ for guard in block-dangerous-bash scan-secrets; do
 done
 out=$(python3 configure.py --persona solo-experienced --yes --dir "$tmp4")
 grep -q "switched 5 PowerShell hook.*scan-secrets\.ps1" <<<"$out" || { echo "FAIL: a clone is not told which files are left over"; echo "$out"; exit 1; }
-if grep -q "PowerShell hook(s) stay" <<<"$out"; then echo "FAIL: names hooks that were switched"; echo "$out"; exit 1; fi
+if grep -q "PowerShell hook script(s) stay" <<<"$out"; then echo "FAIL: names hooks that were switched"; echo "$out"; exit 1; fi
 
 out=$(python3 configure.py --yes --dir "$tmp3")
 grep -q "hook_shell: powershell was removed" <<<"$out" || { echo "FAIL: no notice about the saved hook_shell answer"; echo "$out"; exit 1; }

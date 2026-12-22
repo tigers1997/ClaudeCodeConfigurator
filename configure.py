@@ -299,7 +299,8 @@ def _append_managed_block(path: Path, lines: list, dry_run=False) -> list:
     an in-place upgrade delivers rules added by a later configurator version
     instead of silently no-op'ing or duplicating the whole block.
     """
-    existing = path.read_text(encoding="utf-8") if path.exists() else ""
+    # A path in someone's .gitignore need not be UTF-8; only our own lines are written.
+    existing = path.read_text(encoding="utf-8", errors="surrogateescape") if path.exists() else ""
     first = MANAGED_MARKER not in existing
     present = set() if first else {ln.strip() for ln in existing.splitlines()}
     rules = [ln for ln in lines
@@ -2463,8 +2464,9 @@ def deep_merge_settings(existing: dict, new: dict):
     if left:
         owners = sorted({"+" + m["id"] for m in MODULES for p in m["paths"]
                          if p.rsplit("/", 1)[-1][:-3] in left})
-        msg += (f"; {len(left)} PowerShell hook(s) stay although they cannot start on Linux "
-                f"({', '.join(left)}): switch them with --modules {','.join(owners)}")
+        msg += (f"; {len(left)} PowerShell hook script(s) stay, because this run installs no bash "
+                f"version of them: {', '.join(left)}. They cannot start on Linux: add their "
+                f"module(s) (--modules {','.join(owners)}) or delete the entries")
     if counts.get("mode"):
         msg += "; " + counts["mode"]
     return out, msg
@@ -4185,13 +4187,12 @@ def main():
     print(f"  Target : {green(str(target_dir))}")
     print(f"  Modules: {', '.join(sorted(config['selected']))}")
     print(f"  Files  : {len(files)} ({sum(1 for f in files if f['executable'])} executable)")
-    if gitignore_lines:
-        rules = [l.strip() for l in gitignore_lines if l.strip() and not l.startswith('#')]
-        if len(rules) <= 5:
-            sample = ", ".join(rules)
-        else:
-            sample = ", ".join(rules[:3]) + f", … and {len(rules) - 3} more"
-        print(f"  .gitignore: append {len(rules)} rules ({sample})")
+    for name, lines in ((".gitignore", gitignore_lines), (".gitattributes", gitattributes_lines)):
+        rules = _append_managed_block(target_dir / name, lines, dry_run=True)
+        if rules:
+            sample = ", ".join(rules if len(rules) <= 5 else rules[:3])
+            more = f", … and {len(rules) - 3} more" if len(rules) > 5 else ""
+            print(f"  {name}: append {len(rules)} rule{'s' if len(rules) > 1 else ''} ({sample}{more})")
 
     # Retrofit Tier 2: structured-asset deep-merge + file-collision strategy.
     # --force short-circuits both — every existing file that differs is
@@ -4271,13 +4272,7 @@ def main():
         for f in files:
             tag = green('+') if not f.get("was_merged") else blue('~')
             print(f"    {tag} {f['target']}")
-        appended = False
-        for name, lines in ((".gitignore", gitignore_lines), (".gitattributes", gitattributes_lines)):
-            rules = _append_managed_block(target_dir / name, lines, dry_run=True)
-            if rules:
-                appended = True
-                print(f"    {green('+')} {name} ({len(rules)} rule(s) to append: {', '.join(rules)})")
-        if not files and not appended:
+        if not files:
             print(dim("    no file to write: each one is up to date or listed above"))
         would_clear = clear_settled_stagings(target_dir, settled, dry_run=True)
         if would_clear:
