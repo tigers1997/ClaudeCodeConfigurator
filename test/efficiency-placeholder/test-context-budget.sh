@@ -16,7 +16,9 @@ target=$(mktemp -d)
 trap 'rm -rf "$target"' EXIT
 python3 configure.py --persona small-team --yes --dir "$target" >/dev/null
 
-ctx=$(HOME="$target" CLAUDE_PROJECT_DIR="$target" bash "$target/.claude/hooks/sessionstart-discipline.sh" </dev/null)
+# CURSOR_PLUGIN_ROOT / COPILOT_CLI switch the hook to another JSON shape; clear them.
+ctx=$(HOME="$target" CLAUDE_PROJECT_DIR="$target" CURSOR_PLUGIN_ROOT= COPILOT_CLI= \
+      bash "$target/.claude/hooks/sessionstart-discipline.sh" </dev/null)
 
 python3 - "$target" "$ctx" <<'EOF'
 import json, pathlib, re, sys
@@ -29,18 +31,22 @@ def frontmatter(p):
 def words(fm):
     # The description line plus every indented continuation line, so plain,
     # quoted and block-scalar values (`>`, `|-`, `>2`, `> # note`) are all
-    # counted in full. A missing description fails.
+    # counted in full; an indented `#` line after a plain value is a YAML
+    # comment, not text. A missing description fails.
     lines = fm.splitlines()
     for i, line in enumerate(lines):
         m = re.match(r"description:(.*)$", line)
         if not m:
             continue
         value = m.group(1).strip()
-        if re.fullmatch(r"[>|][0-9+-]*\s*(#.*)?", value):
+        block = bool(re.fullmatch(r"[>|][0-9+-]*\s*(#.*)?", value))
+        if block:
             value = ""
         for cont in lines[i + 1:]:
             if cont.strip() and cont[:1] not in (" ", "\t"):
                 break
+            if not block and cont.strip().startswith("#"):
+                continue
             value += " " + cont
         return len(value.split())
     raise AssertionError("no description: line in frontmatter")
@@ -48,7 +54,8 @@ def words(fm):
 for sample, expected in [("description: a b c\nmodel: x", 3),
                          ("description: >2\n   one two\n   three\nmodel: x", 3),
                          ("description: a b\n  c d\ntools: x", 4),
-                         ("description: | # note\n  one\n\n  two\n", 2)]:
+                         ("description: | # note\n  one\n\n  two\n", 2),
+                         ("description: a b\n  # a comment, not text\ntools: x", 2)]:
     assert words(sample) == expected, (sample, words(sample))
 
 USER_RUN = {"retrofit", "verify-setup", "freeze", "unfreeze", "guard", "careful",

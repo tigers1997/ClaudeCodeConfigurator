@@ -947,6 +947,32 @@ def find_mixed_wildcard_rules() -> list:
     return found
 
 
+def find_unsafe_frontmatter_values() -> list:
+    """Top-level frontmatter values in shipped Markdown templates that YAML
+    cannot read as written: an unquoted value containing `: ` or ending in `:`
+    (a second mapping indicator, so the parse fails), containing ` #` (the rest
+    becomes a comment and is dropped), or starting with a reserved indicator
+    such as `@`, a backtick or `- `. Skill, agent and rule frontmatter is YAML,
+    so such a description breaks or truncates without an error at scaffold
+    time. Quoted, block and flow values are left alone. Returns (source, key)
+    tuples."""
+    import re
+    found = []
+    for f in sorted(TEMPLATE_DIR.rglob("*.md")):
+        fm = _frontmatter_block(f.read_text(encoding="utf-8"))
+        for line in fm.splitlines():
+            m = re.match(r"([A-Za-z][\w-]*):[ \t]+(\S.*)$", line)
+            if not m or "{{" in line:
+                continue
+            value = m.group(2).rstrip()
+            if value[0] in "'\"[{|>":
+                continue
+            if (": " in value or value.endswith(":") or " #" in value
+                    or value[0] in "@`*&!%" or value.startswith(("- ", "? "))):
+                found.append((f"templates/{f.relative_to(TEMPLATE_DIR).as_posix()}", m.group(1)))
+    return found
+
+
 def _frontmatter_block(text: str) -> str:
     """Return the YAML frontmatter block between the first two '---' lines, or ''."""
     lines = text.splitlines()
@@ -1538,6 +1564,10 @@ def run_check() -> int:
         err(source, f"skill name {name!r} is a Claude Code built-in command or "
                     "bundled skill (RESERVED_SKILL_NAMES) — a project skill of that "
                     "name shadows it, as /review did; rename the skill")
+    for source, key in find_unsafe_frontmatter_values():
+        err(source, f"frontmatter `{key}:` has an unquoted value YAML cannot read as "
+                    "written (`: `, a trailing `:`, ` #`, or a reserved first character) "
+                    "— quote the value or reword it")
     for source, rule in find_mixed_wildcard_rules():
         err(source, f"permission rule {rule!r} mixes `*` with a trailing `:*`, which "
                     "Claude Code matches as a literal prefix — write it as the pair "

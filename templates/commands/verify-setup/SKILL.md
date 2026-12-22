@@ -79,7 +79,7 @@ Audit the current project's `.claude/` directory. Produce a checklist report. Do
 
 ### 6. Local settings discipline
 - If `.claude/settings.local.json` exists, confirm it's covered by `.gitignore`.
-- `.claude-config.json` tracked by git → info (safe to commit, but it clutters diffs).
+- `.claude-config.json` tracked by git → ⚠ (safe to commit, but it clutters diffs).
 
 ### 7. Orphan primitives
 - A skill's `agent:` frontmatter naming an agent with no `.claude/agents/<name>.md` → broken reference.
@@ -165,7 +165,7 @@ Audit the current project's `.claude/` directory. Produce a checklist report. Do
 
 ### 19. Codex setup (user scope)
 
-- Skip (`[ - ]`) unless `docs/codex-setup.md` or `.claude/skills/cross-review/SKILL.md` exists. Codex reads config only from `$CODEX_HOME` (default `~/.codex`; `%USERPROFILE%\.codex` on Windows), so this check reads the user-level files.
+- Skip (`[ - ]`) unless `docs/codex-setup.md` or `.claude/skills/cross-review/SKILL.md` exists. Codex reads its providers and profiles from `$CODEX_HOME` (default `~/.codex`; `%USERPROFILE%\.codex` on Windows), which a repository cannot set, so this check reads the user-level files.
 - Read `~/.codex/config.toml` (`Grep` for a line starting `[profiles.` or `profile =`). Since Codex 0.134.0, `--profile` no longer reads those: it errors while they remain. Found → `[ ✗ ] Codex profiles: ~/.codex/config.toml still uses the removed [profiles.*] form → move each profile to ~/.codex/<name>.config.toml with top-level keys (docs/codex-setup.md § 3)`.
 - `~/.codex/review.config.toml` exists → `[ ✓ ] Codex review profile: ~/.codex/review.config.toml`. Absent → `[ ⚠ ] Codex review profile: none, so /cross-review uses your default Codex model → create ~/.codex/review.config.toml (docs/codex-setup.md § 3)`. Codex accepts a profile name with no file, so a typo in the file name looks like success.
 - `.github/workflows/holdout-review.yml` exists → add one line `[ - ] Holdout review workflow: needs the CODEX_API_KEY secret (and on Azure CODEX_RESPONSES_ENDPOINT, a secret in a public repository, and the CODEX_REVIEW_MODEL variable); this check cannot see repository secrets`.
@@ -198,10 +198,10 @@ Suggested next actions:
 4. Add disableAutoMode: "disable" to ~/.claude/settings.json (docs/11 § Once per machine).
 ```
 
-Each row: `[ ✓ | ⚠ | ✗ | - ]`, the check name, the finding in one line — one row per check, in check order; the example shows a subset.
+Each row: `[ ✓ | ⚠ | ✗ | - ]`, the check name, the finding in one line, in check order. A check that defines several rows (17) reports each; the example shows a subset.
 
 ## When to skip a check
 
-- A missing dir whose contents a check reads → `[ - ]` with a one-line reason. A missing file → `[ ✗ ]` only if required (`.claude/settings.json`), else `[ - ]`.
+- Unless a check says otherwise: a missing dir whose contents it reads → `[ - ]` with a one-line reason; a missing file it is about → `[ ✗ ]` only if required (`.claude/settings.json`), else `[ - ]`.
 
 Don't pad the report with commentary. Every line either reports a finding or proposes a concrete action. If everything is clean, say so in one sentence and stop.
