@@ -286,35 +286,32 @@ def load_config(path: Path) -> dict:
     return out
 
 
-def _append_managed_block(path: Path, lines: list, marker: str) -> bool:
+MANAGED_MARKER = "# --- Claude Code ---"  # first line of the block templates/core/ appends
+
+
+def _append_managed_block(path: Path, lines: list, dry_run=False) -> list:
     """Append a configurator-managed block to a plain-text list file
     (.gitignore, .gitattributes), or line-level-union it in when a block from a
-    prior scaffold is already present. Returns True if anything was written.
+    prior scaffold is already present. Returns the rules added; a dry run
+    returns them without writing.
 
     Comments are not re-appended and the user's own lines are never touched, so
     an in-place upgrade delivers rules added by a later configurator version
     instead of silently no-op'ing or duplicating the whole block.
     """
-    if not lines:
-        return False
-    existing = path.read_text(encoding="utf-8") if path.exists() else ""
-    if marker not in existing:
+    # A path in someone's .gitignore need not be UTF-8; only our own lines are written.
+    existing = path.read_text(encoding="utf-8", errors="surrogateescape") if path.exists() else ""
+    first = MANAGED_MARKER not in existing
+    present = set() if first else {ln.strip() for ln in existing.splitlines()}
+    rules = [ln for ln in lines
+             if ln.strip() and not ln.lstrip().startswith("#")
+             and ln.strip() not in present]
+    if rules and not dry_run:
         with open(path, "a", encoding="utf-8", newline="\n") as fh:
             if existing and not existing.endswith("\n"):
                 fh.write("\n")
-            fh.write("\n" + "\n".join(lines) + "\n")
-        return True
-    present = {ln.strip() for ln in existing.splitlines()}
-    missing = [ln for ln in lines
-               if ln.strip() and not ln.lstrip().startswith("#")
-               and ln.strip() not in present]
-    if missing:
-        with open(path, "a", encoding="utf-8", newline="\n") as fh:
-            if not existing.endswith("\n"):
-                fh.write("\n")
-            fh.write("\n".join(missing) + "\n")
-        return True
-    return False
+            fh.write("\n".join([""] + lines if first else rules) + "\n")
+    return rules
 
 
 def save_config(config: dict, path: Path):
@@ -2326,7 +2323,8 @@ def _switch_retired_ps1_hooks(hooks: dict, new_hooks: dict):
     bash command `new_hooks` ships for the same hook. Only the exact command a
     prior release wrote is switched, and a timeout the user set stays. An entry
     whose module this run does not install is left alone: dropping it could take
-    a guard away. Returns (hooks, the bash commands switched to)."""
+    a guard away. Returns (hooks, the bash commands switched to, the names of
+    the scripts left alone)."""
     hooks, switched = json.loads(json.dumps(hooks)), []
     for event, new_groups in new_hooks.items():
         to_bash = {_retired_ps1_command(c): c for g in new_groups for c in _hook_commands(g)}
@@ -2347,7 +2345,10 @@ def _switch_retired_ps1_hooks(hooks: dict, new_hooks: dict):
                     h.pop("shell", None)
                 kept.append(h)
             g["hooks"] = kept
-    return hooks, switched
+    text = json.dumps(hooks)
+    left = [stem for stem in RETIRED_PS1_HOOKS
+            if json.dumps(_retired_ps1_command(f"/{stem}.sh")) in text]
+    return hooks, switched, left
 
 
 def deep_merge_settings(existing: dict, new: dict):
@@ -2387,7 +2388,7 @@ def deep_merge_settings(existing: dict, new: dict):
     out = dict(existing)
     counts = {"perms_added": 0, "hook_groups_added": 0, "hook_cmds_added": 0, "env_added": 0,
               "retired": 0}
-    switched = []
+    switched, left = [], []
 
     if out.get("autoMode") == RETIRED_PROJECT_AUTOMODE:
         del out["autoMode"]
@@ -2423,7 +2424,7 @@ def deep_merge_settings(existing: dict, new: dict):
         out["permissions"] = out_perms
 
     if "hooks" in new:
-        out_hooks, switched = _switch_retired_ps1_hooks(dict(out.get("hooks", {})), new["hooks"])
+        out_hooks, switched, left = _switch_retired_ps1_hooks(dict(out.get("hooks", {})), new["hooks"])
         for event, new_groups in new["hooks"].items():
             existing_groups = out_hooks.get(event, [])
             merged, g_added, c_added = _merge_hook_groups(existing_groups, new_groups)
@@ -2460,6 +2461,12 @@ def deep_merge_settings(existing: dict, new: dict):
         msg += (f"; switched {len(switched)} PowerShell hook(s) to bash; the shipped hooks no longer "
                 f"use these files in .claude/hooks/: {', '.join(files)} (carry over any change "
                 "of yours before deleting them)")
+    if left:
+        owners = sorted({"+" + m["id"] for m in MODULES for p in m["paths"]
+                         if p.rsplit("/", 1)[-1][:-3] in left})
+        msg += (f"; {len(left)} PowerShell hook script(s) stay, because this run installs no bash "
+                f"version of them: {', '.join(left)}. They cannot start on Linux: add their "
+                f"module(s) (--modules {','.join(owners)}) or delete the entries")
     if counts.get("mode"):
         msg += "; " + counts["mode"]
     return out, msg
@@ -2496,10 +2503,12 @@ def difference_from(dest: Path, f: dict):
         if not dest.is_file() or dest.read_text(encoding="utf-8") != f["content"]:
             return "content"
         if f.get("executable"):
-            if dest.read_bytes() != f["content"].encode("utf-8"):
-                return "line endings only: yours has CRLF"
+            crlf = dest.read_bytes() != f["content"].encode("utf-8")
             if not dest.stat().st_mode & stat.S_IXUSR:
-                return "execute bit only: yours is not executable"
+                return ("line endings and execute bit only: yours has CRLF and is not executable"
+                        if crlf else "execute bit only: yours is not executable")
+            if crlf:
+                return "line endings only: yours has CRLF"
     except (OSError, UnicodeDecodeError):
         return "content"
     return None
@@ -2516,6 +2525,20 @@ def drop_current_files(files, target_dir):
         else:
             out.append(f)
     return out, current
+
+
+def stage_incoming(target_dir, f, dry_run=False):
+    """Put this version of `f` in .claude-retrofit/incoming/ for /retrofit and
+    return its path in the project. A copy that is this version already is left
+    alone: /retrofit takes a file changed after its copy was staged for newer,
+    so a fresh date on an old copy would hide the user's edit."""
+    staged = target_dir / ".claude-retrofit" / "incoming" / f["target"]
+    if not dry_run and difference_from(staged, f) is not None:
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        staged.write_text(f["content"], encoding="utf-8")
+        if f.get("executable"):
+            staged.chmod(staged.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return str(staged.relative_to(target_dir))
 
 
 def apply_structured_merges(files, target_dir):
@@ -2654,14 +2677,10 @@ def apply_claudemd_strategy(files, target_dir, strategy, dry_run=False):
                              f"({', '.join(h.lstrip('# ').rstrip() for h in result['appended'])})")
                 out.append(f)
         elif strategy == "skip":
-            staged = target_dir / ".claude-retrofit" / "incoming" / "CLAUDE.md"
-            if not dry_run:
-                staged.parent.mkdir(parents=True, exist_ok=True)
-                staged.write_text(f["content"], encoding="utf-8")
             collision_entry = {
                 "target": "CLAUDE.md",
                 "action": "skip",
-                "incoming": str(staged.relative_to(target_dir)),
+                "incoming": stage_incoming(target_dir, f, dry_run),
             }
             # Drop f from out.
         else:  # overwrite
@@ -2713,11 +2732,9 @@ def apply_file_collision_strategy(files, target_dir, strategy, dry_run=False):
         current_twins instead.
       - overwrite: leave in files list; record (apply_files writes with .bak).
     """
-    import stat as _stat
     report = []
     out = []
     current_twins = []
-    incoming_dir = target_dir / ".claude-retrofit" / "incoming"
     for f in files:
         target = f["target"]
         dest = target_dir / target
@@ -2730,16 +2747,10 @@ def apply_file_collision_strategy(files, target_dir, strategy, dry_run=False):
             continue
         # Non-structured collision — apply strategy.
         if strategy == "skip":
-            staged = incoming_dir / target
-            if not dry_run:
-                staged.parent.mkdir(parents=True, exist_ok=True)
-                staged.write_text(f["content"], encoding="utf-8")
-                if f.get("executable"):
-                    staged.chmod(staged.stat().st_mode | _stat.S_IXUSR | _stat.S_IXGRP | _stat.S_IXOTH)
             report.append({
                 "target": target,
                 "action": "skip",
-                "incoming": str(staged.relative_to(target_dir)),
+                "incoming": stage_incoming(target_dir, f, dry_run),
                 "difference": difference_from(dest, f),
             })
             # Drop from files list (don't write to original location).
@@ -3107,10 +3118,8 @@ def apply_files(files, gitignore_lines, gitattributes_lines, target_dir: Path,
     # when absent, otherwise union in only the rules a prior scaffold missed.
     ga_added = False
     if not dry_run:
-        gi_added = _append_managed_block(
-            target_dir / ".gitignore", gitignore_lines, "# --- Claude Code ---")
-        ga_added = _append_managed_block(
-            target_dir / ".gitattributes", gitattributes_lines, "# --- Claude Code ---")
+        gi_added = _append_managed_block(target_dir / ".gitignore", gitignore_lines)
+        ga_added = _append_managed_block(target_dir / ".gitattributes", gitattributes_lines)
 
     return {"written": written, "backed_up": backed_up,
             "gitignore_added": gi_added, "gitattributes_added": ga_added}
@@ -4178,13 +4187,12 @@ def main():
     print(f"  Target : {green(str(target_dir))}")
     print(f"  Modules: {', '.join(sorted(config['selected']))}")
     print(f"  Files  : {len(files)} ({sum(1 for f in files if f['executable'])} executable)")
-    if gitignore_lines:
-        rules = [l.strip() for l in gitignore_lines if l.strip() and not l.startswith('#')]
-        if len(rules) <= 5:
-            sample = ", ".join(rules)
-        else:
-            sample = ", ".join(rules[:3]) + f", … and {len(rules) - 3} more"
-        print(f"  .gitignore: append {len(rules)} rules ({sample})")
+    for name, lines in ((".gitignore", gitignore_lines), (".gitattributes", gitattributes_lines)):
+        rules = _append_managed_block(target_dir / name, lines, dry_run=True)
+        if rules:
+            sample = ", ".join(rules if len(rules) <= 5 else rules[:3])
+            more = f", … and {len(rules) - 3} more" if len(rules) > 5 else ""
+            print(f"  {name}: append {len(rules)} rule{'s' if len(rules) > 1 else ''} ({sample}{more})")
 
     # Retrofit Tier 2: structured-asset deep-merge + file-collision strategy.
     # --force short-circuits both — every existing file that differs is

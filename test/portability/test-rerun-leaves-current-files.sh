@@ -21,6 +21,7 @@ AGENT = ".claude/agents/code-reviewer.md"            # edited by the user
 CRLF_HOOK = ".claude/hooks/scan-secrets.sh"          # checked out with CRLF: bash cannot run it
 CRLF_DOC = ".claude/agents/test-runner.md"           # checked out with CRLF: still the same text
 MODE_HOOK = ".claude/hooks/block-dangerous-bash.sh"  # lost its execute bit
+BOTH_HOOK = ".claude/hooks/format-on-write.sh"       # both
 OTHER = ".claude/skills/not-in-this-run/SKILL.md"
 SKILL = ".claude/skills/retrofit/SKILL.md"
 
@@ -68,6 +69,7 @@ try:
         assert touched <= (set() if dry else STATE), (flags, sorted(touched))
         assert "[ UNCHANGED ]" in out and "[ COLLISIONS ]" not in out, (flags, out)
         assert ("no file to write" if dry else "nothing to review") in out, (flags, out)
+        assert ".gitignore: append" not in out and ".gitattributes: append" not in out, (flags, out)
     print("  unchanged project: 7 modes, nothing staged, renamed, backed up or rewritten")
 
     # 2. The user edited an agent and reformatted settings.json; a checkout
@@ -80,9 +82,11 @@ try:
         crlf(d / CRLF_DOC)
         s = d / SETTINGS
         write(s, json.dumps(json.loads(s.read_text(encoding="utf-8")), indent=4))
-        (d / MODE_HOOK).chmod(0o644)
+        crlf(d / BOTH_HOOK)
+        for hook in (MODE_HOOK, BOTH_HOOK):
+            (d / hook).chmod(0o644)
         return d
-    differ = {AGENT, CRLF_HOOK, MODE_HOOK}
+    differ = {AGENT, CRLF_HOOK, MODE_HOOK, BOTH_HOOK}
 
     d = edited("skip")
     out, touched = second_run(d)
@@ -91,7 +95,12 @@ try:
     for text in (out, report):
         assert "line endings only: yours has CRLF" in text, text
         assert "execute bit only: yours is not executable" in text, text
+        assert "line endings and execute bit only: yours has CRLF and is not executable" in text, text
     assert "/retrofit itself" not in out, out
+    # The copies are this version already. Their date is what tells /retrofit
+    # whether yours changed since, so staging them again must not renew it.
+    out, touched = second_run(d)
+    assert touched - STATE == {REPORT}, ("staged again", sorted(touched))
     # Switching to rename settles the staged copies: ours is installed next to yours.
     run(d, "--on-collision=rename")
     assert not (d / STAGED).exists(), "rename kept the copies the first run staged"
@@ -116,6 +125,18 @@ try:
     out, touched = second_run(d, "--dry-run", "--claude-md=skip")
     assert not touched, ("dry run wrote", sorted(touched))
     assert AGENT in out and STAGED + "CLAUDE.md" in out, out
+    # .gitignore and .gitattributes get the missing rules appended: say which.
+    ignore = d / ".gitignore"
+    mine = b"caf\xe9.txt\n"  # not UTF-8: the user's bytes, and no reason to stop
+    ignore.write_bytes(mine + ignore.read_bytes().replace(b".claude/logs/\n", b""))
+    (d / ".gitattributes").unlink()
+    out, touched = second_run(d, "--dry-run")
+    assert not touched, ("dry run wrote", sorted(touched))
+    assert ".gitignore: append 1 rule (.claude/logs/)" in out, out
+    assert ".gitattributes: append 4 rules (*.sh text eol=lf" in out, out
+    run(d)
+    after = ignore.read_bytes()
+    assert after.startswith(mine) and b"\n.claude/logs/\n" in after and (d / ".gitattributes").exists(), after
     print("  edited project: every mode handles exactly the files that differ; a dry run writes nothing")
 
     # 3. Copies an earlier run left behind.
@@ -142,6 +163,8 @@ try:
     d = project("append")
     write(d / "CLAUDE.md", "# mine\n")
     run(d, "--claude-md=skip")
+    out, touched = second_run(d, "--claude-md=skip")
+    assert touched - STATE == {REPORT}, ("CLAUDE.md staged again", sorted(touched))
     run(d)
     out = run(d)
     assert (d / STAGED / "CLAUDE.md").exists(), "the copy of a merged CLAUDE.md was deleted"
