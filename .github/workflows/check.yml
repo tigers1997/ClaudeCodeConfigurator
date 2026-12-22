@@ -312,6 +312,14 @@ jobs:
         if: runner.os == 'macOS'
         run: bash test/codex-cli/test-cross-review-script.sh
 
+      # The guards block when grep fails, so BSD grep must accept every pattern.
+      # The `check` job covers GNU grep.
+      - name: safety guards (bash 3.2, BSD grep)
+        if: runner.os == 'macOS'
+        run: |
+          bash test/safety/test-scan-secrets.sh
+          bash test/safety/test-block-dangerous-bash.sh
+
   # The Microsoft data stack's validators against the REAL tools: the .NET 10 TMDL
   # parse, the PBIR validator (Node 20+), `pac solution pack`, and the ruff /
   # prettier exclusions that keep the format-on-write hook off Fabric sources.

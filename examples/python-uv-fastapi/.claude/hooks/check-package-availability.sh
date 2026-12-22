@@ -218,6 +218,9 @@ if [ "${#missing[@]}" -eq 0 ]; then
 fi
 
 # --- DENY ---
+# The verdict is in. A failed lookup below (no similar package, no pg_config, a
+# pipe that head closed early) must not reach the ERR trap, which allows.
+trap - ERR
 
 # Sibling search: derive stem (drop trailing -<digits>) and run a per-PM lookup.
 sibling_stem() {

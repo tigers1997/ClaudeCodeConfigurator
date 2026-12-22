@@ -40,6 +40,7 @@ case "$1" in
     case "${STUB_TMDL:-ok}" in
       ok)   for d in "$@"; do echo "OK    $d: 2 tables, 1 measures, 1 relationships"; done; exit 0 ;;
       fail) echo "FAIL  $1: TmdlFormatException: TMDL Format Error:"; echo "	Parsing error type - Indentation"; echo "	Line Number - 8"; exit 1 ;;
+      long) echo "FAIL  $1: TmdlFormatException: TMDL Format Error:"; printf 'OK    fabric/M%s.SemanticModel/definition: 2 tables, 1 measures, 1 relationships\n' {1..8000}; exit 1 ;;
       none) echo "/x/tmdl-check.cs : error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json"; exit 1 ;;
     esac ;;
 esac
@@ -127,6 +128,10 @@ logged "dotnet run" && grep -q "tmdl-check.cs -- fabric/Sales.SemanticModel/defi
 STUB_TMDL=fail vrun "$FULL"
 want "TMDL failure" 1 "[validate] models    FAIL" ; echo "$out" | grep -q 'Line Number - 8' || { echo "FAIL: the parser's file/line detail was dropped"; exit 1; }
 echo "$out" | grep -q '^\[validate\] solution *OK' || { echo "FAIL: a models failure stopped later tiers"; exit 1; }
+
+# 2b. ... and a FAIL line stays a failure when a lot of output follows it (grep -q stops at the match)
+STUB_TMDL=long vrun "$FULL" models
+want "TMDL failure ahead of a long output" 1 "[validate] models    FAIL"
 
 # 3. THE TRAP: pac exits 0 but reports undefined components (no "warning" label)
 STUB_PAC=undefined vrun "$FULL" solution

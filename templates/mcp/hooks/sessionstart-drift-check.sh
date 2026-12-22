@@ -139,7 +139,8 @@ if [ "$mv" = "2" ]; then
         # the project hadn't bootstrapped its stack yet, so the configured
         # binary isn't drift — it's pre-bootstrap. (Same spirit as
         # stop-run-checks.sh's manifest-missing skip rule.)
-        if ! printf '%s\n' "$stack_baseline" | grep -qx "$expected"; then
+        # <(...), not a pipe: under pipefail, grep -q's early exit reads as a miss.
+        if ! grep -qx -e "$expected" <(printf '%s\n' "$stack_baseline"); then
             continue
         fi
         if [ ! -f "$ROOT/$expected" ]; then

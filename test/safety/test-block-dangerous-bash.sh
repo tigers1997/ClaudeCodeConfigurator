@@ -46,7 +46,30 @@ for cmd in "${SHOULD_ALLOW[@]}"; do
   fi
 done
 
-if [ "$fail" -ne 0 ]; then
-  echo "FAIL: block-dangerous-bash trailing-slash/\$HOME coverage incomplete"; exit 1
+# A dangerous line can be followed by any amount of other text. `printf | grep -q`
+# under pipefail missed it once more text followed than a pipe holds.
+more=$(printf 'echo step %s\n' {1..30000})
+for cmd in "${SHOULD_BLOCK[@]}"; do
+  payload=$(printf '%s\n%s' "$cmd" "$more" | python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))')
+  if printf '%s' "$payload" | bash "$HOOK" >/dev/null 2>&1; then
+    echo "FAIL: should have blocked, with more text after it: $cmd"; fail=1
+  fi
+done
+payload=$(printf '%s' "$more" | python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":sys.stdin.read()}}))')
+if ! printf '%s' "$payload" | bash "$HOOK" >/dev/null 2>&1; then
+  echo "FAIL: should have allowed a long harmless command"; fail=1
 fi
-echo "PASS: block-dangerous-bash blocks home/root wipes (incl. trailing slash + \$HOME) and allows subdir cleanups"
+
+# A grep that fails has not cleared the command.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+printf '#!/usr/bin/env bash\nexit 2\n' > "$tmp/grep"
+chmod +x "$tmp/grep"
+if printf '%s' '{"tool_input":{"command":"ls"}}' | PATH="$tmp:$PATH" bash "$HOOK" >/dev/null 2>&1; then
+  echo "FAIL: a failing grep passed for 'no match'"; fail=1
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "FAIL: block-dangerous-bash let through or blocked the wrong commands"; exit 1
+fi
+echo "PASS: block-dangerous-bash blocks home/root wipes (incl. trailing slash + \$HOME), also ahead of a long command and when grep fails, and allows subdir cleanups"

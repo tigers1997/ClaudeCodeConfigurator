@@ -29,7 +29,10 @@ PATTERNS=(
 )
 
 for pat in "${PATTERNS[@]}"; do
-  if printf '%s' "$CMD" | grep -Eq "$pat"; then
+  # grep -c reads to the end. grep -q stops at the first match; printf then dies
+  # of SIGPIPE, and pipefail turns the match into a miss. -e: a pattern may start
+  # with "-". If grep fails there is no count, and the guard blocks.
+  if [ "$(printf '%s' "$CMD" | grep -Ec -e "$pat")" != 0 ]; then
     echo "[block-dangerous-bash] Blocked pattern: $pat" >&2
     echo "[block-dangerous-bash] Command: $CMD" >&2
     exit 2

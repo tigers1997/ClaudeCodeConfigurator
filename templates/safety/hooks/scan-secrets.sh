@@ -27,7 +27,10 @@ PATTERNS=(
 )
 
 for pat in "${PATTERNS[@]}"; do
-  if printf '%s' "$CONTENT" | grep -Eq "$pat"; then
+  # grep -c reads to the end. grep -q stops at the first match; printf then dies
+  # of SIGPIPE, and pipefail turns the match into a miss. -e: a pattern may start
+  # with "-". If grep fails there is no count, and the guard blocks.
+  if [ "$(printf '%s' "$CONTENT" | grep -Ec -e "$pat")" != 0 ]; then
     echo "[scan-secrets] Blocked: content matches secret pattern /$pat/" >&2
     echo "[scan-secrets] File: $PATH_FIELD" >&2
     exit 2
