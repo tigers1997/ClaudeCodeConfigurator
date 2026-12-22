@@ -77,9 +77,12 @@ After triage, run `cc-configure --dir <project>`. The non-destructive defaults h
 | `.claude/settings.json` | Deep-merge | Your `permissions.allow`/`.deny`, custom hooks, custom env vars are preserved; the configurator's additions layer on top. `[ MERGED ]` block summarizes per-file: "preserved existing config; added 12 permission rule(s), 2 hook group(s), 1 env var(s)." |
 | `.mcp.json` | Deep-merge | Your custom MCP servers stay; the configurator adds any newly-selected ones. Your server definition wins on key collision. |
 | `CLAUDE.md` | Append (default `--claude-md=append`) | Your existing content untouched; configurator appends three value-add sections (`## Working with Claude`, `## Claude Code behavior rules`, `## Token efficiency rules`) at the bottom if they're not already present. Idempotent on re-runs. |
-| Skills, agents, rules, hooks | Skip-and-stage (default `--on-collision=skip`) | Your version untouched; configurator's version staged at `.claude-retrofit/incoming/<original-path>` for manual review. |
+| Skills, agents, rules, hooks that differ | Skip-and-stage (default `--on-collision=skip`) | Your version untouched; configurator's version staged at `.claude-retrofit/incoming/<original-path>` for manual review. |
+| Any file that already matches this version | Left alone, in every mode | No rewrite, no `.bak-<ts>`, no staged copy. `[ UNCHANGED ]` counts them. |
 
 A `[ COLLISIONS ]` block lists what was staged. `.claude-retrofit/REPORT.md` records the full picture with per-file diff coordinates.
+
+A text file checked out with CRLF line endings still matches. A script does not, and neither does one without its execute bit, because it would not run; the report's **What differs** column says which of the two it is. Once a file matches again, or ours is installed next to it, the copy an earlier run staged for it is deleted, so `/retrofit` does not offer an old version as an update.
 
 ### Resolving staged conflicts
 
@@ -95,6 +98,16 @@ For each, decide: keep yours (delete the staged), replace yours with ours (`mv`)
 
 **Guided (recommended).** Run `/retrofit` in a Claude Code session. The skill walks `.claude-retrofit/REPORT.md` one entry at a time, shows the diff, offers five choices per entry (Keep / Replace / Merge / Rename / Skip), and applies your decision with backups before any destructive op. Available after running `cc-configure` (the skill ships in `commands-core`).
 
+`/retrofit` only walks the copies that are already staged; it fetches nothing. It starts by saying how old they are, and recommends **Keep** for a file you changed after its copy was staged. To bring in a newer version:
+
+```bash
+git -C ~/.cc-configurator pull   # the clone cc-configure runs from
+cc-configure                     # in the project: stages that version
+claude                           # then /retrofit
+```
+
+If `/retrofit` itself is among the staged files, take its new version first and start it again, so the walk follows the new instructions.
+
 After resolving everything, delete `.claude-retrofit/`. The directory is meant to be ephemeral — its existence means there's pending work.
 
 ## The flag reference
@@ -103,7 +116,7 @@ When running on an existing project, the relevant flags:
 
 - `--claude-md={append,skip,overwrite}` — default `append`
 - `--on-collision={skip,rename,overwrite}` — default `skip`
-- `--force` — kill-switch: skip the merge AND the collision strategy; overwrite everything with `*.bak-<ts>`
+- `--force` — kill-switch: skip the merge AND the collision strategy; overwrite every file that differs, with `*.bak-<ts>`
 - `--dry-run` — see exactly what would happen without writing
 
 ## Shortcut: a pristine, version-controlled `.claude/`

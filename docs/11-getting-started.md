@@ -160,7 +160,7 @@ What happens:
 
 - **`.claude/settings.json` and `.mcp.json`** deep-merge with your existing files. Your customizations win on collisions; the configurator's additions layer on top. `[ MERGED ]` block summarizes per-file.
 - **`CLAUDE.md`** — the configurator's three value-add sections (`## Working with Claude`, `## Claude Code behavior rules`, `## Token efficiency rules`) are appended to your existing file if they're not already present. Idempotent on re-runs.
-- **Skills, agents, rules, hooks** — collisions stage to `.claude-retrofit/incoming/<original-path>`. Your version untouched. `[ COLLISIONS ]` block lists what was staged.
+- **Skills, agents, rules, hooks** — those that differ stage to `.claude-retrofit/incoming/<original-path>`. Your version untouched. `[ COLLISIONS ]` block lists what was staged; files that already match are left alone, and `[ UNCHANGED ]` counts them.
 - **`.claude-retrofit/REPORT.md`** records the full picture with diff coordinates.
 
 ### 3. Resolve staged conflicts
@@ -221,7 +221,7 @@ See [`10-plugin-ecosystem.md`](10-plugin-ecosystem.md) for the swap path between
 ## When to re-run `cc-configure`
 
 - **Stack changes** (e.g., switching from JS to TS, adding a database) — re-run to refresh `docs/recommended-plugins.md` and the relevant settings.
-- **New configurator version** — the templates may have improvements worth picking up. Run `cc-configure --whats-new` first: it compares `.claude/.cc-manifest.json` against the current build and prints the CHANGELOG entries a re-run would bring. Then `cc-configure --dry-run` for the file list. If your `.claude/` is unmodified configurator output committed to git, the overwrite shortcut in [`09-retrofit-guide.md`](09-retrofit-guide.md#shortcut-a-pristine-version-controlled-claude) replaces the staged-conflict walk with `git diff`.
+- **New configurator version** — the templates may have improvements worth picking up. Update the clone that `cc-configure` runs from with `git -C ~/.cc-configurator pull`; neither `cc-configure` nor `/retrofit` does that for you. Then run `cc-configure --whats-new`: it compares `.claude/.cc-manifest.json` against the current build and prints the CHANGELOG entries a re-run would bring. Then `cc-configure --dry-run` for the file list, `cc-configure` to stage what changed, and `/retrofit` to walk it. If your `.claude/` is unmodified configurator output committed to git, the overwrite shortcut in [`09-retrofit-guide.md`](09-retrofit-guide.md#shortcut-a-pristine-version-controlled-claude) replaces the staged-conflict walk with `git diff`.
 - **Form-answer drift** — your project's actual conventions diverge from what's in `CLAUDE.md`. Re-run to re-prompt; the saved `.claude-config.json` makes this near-instant.
 
 The deep-merge + skip-and-stage defaults make re-runs safe; nothing of yours is lost without your explicit say-so.

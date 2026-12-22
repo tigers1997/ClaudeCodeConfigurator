@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 # Retrofit REPORT.md should:
-#   - split staged files into "Identical" (safe to drop) vs "Differs" (review)
+#   - list each staged file with what differs
+#   - leave out a file that already matches this version, and count it instead
 #   - point at the shipped /retrofit skill (not the stale "Tier 3 future" line)
+# The skill should say, before it asks anything, that it fetches nothing newer
+# and which three steps do.
 set -euo pipefail
 
 tmp=$(mktemp -d)
-trap "rm -rf $tmp" EXIT
+trap 'rm -rf "$tmp"' EXIT
 
 # Pre-populate the target with a CLAUDE.md (so collision strategy fires) and
-# one safety hook with content matching what v2 ships, plus one with custom
-# content the user "modified".
+# two safety hooks: one that matches and one with custom content the user
+# "modified". (Line endings and execute bits: test/portability/.)
 mkdir -p "$tmp/.claude/hooks"
 echo "# placeholder" > "$tmp/CLAUDE.md"
-cp templates/safety/hooks/scan-secrets.sh "$tmp/.claude/hooks/scan-secrets.sh"
+cp templates/safety/hooks/check-package-availability.sh "$tmp/.claude/hooks/"
+chmod +x "$tmp/.claude/hooks/check-package-availability.sh"
 echo "# user-modified content" > "$tmp/.claude/hooks/block-dangerous-bash.sh"
 
 python3 configure.py --persona solo-experienced --yes --dir "$tmp" >/dev/null
@@ -20,17 +24,18 @@ python3 configure.py --persona solo-experienced --yes --dir "$tmp" >/dev/null
 report="$tmp/.claude-retrofit/REPORT.md"
 [ -f "$report" ] || { echo "FAIL: REPORT.md not generated"; exit 1; }
 
-# Identical section should list scan-secrets.sh.
-grep -q "## Skipped — identical to v2 (safe to drop)" "$report" \
-    || { echo "FAIL: missing 'Skipped — identical' section header"; cat "$report"; exit 1; }
-grep -q "scan-secrets.sh" "$report" \
-    || { echo "FAIL: scan-secrets.sh not in report at all"; exit 1; }
-
-# Differs section should list block-dangerous-bash.sh.
-grep -q "## Skipped — differs from v2 (review)" "$report" \
+grep -q "## Skipped — differs from this version (review)" "$report" \
     || { echo "FAIL: missing 'Skipped — differs' section header"; cat "$report"; exit 1; }
-grep -q "block-dangerous-bash.sh" "$report" \
-    || { echo "FAIL: block-dangerous-bash.sh not in report"; exit 1; }
+grep -q "block-dangerous-bash.sh.*| content |" "$report" \
+    || { echo "FAIL: block-dangerous-bash.sh not reported as differing in content"; cat "$report"; exit 1; }
+
+# The matching hook is counted, not listed or staged.
+! grep -q "check-package-availability.sh" "$report" \
+    || { echo "FAIL: a hook that already matches is in the report"; cat "$report"; exit 1; }
+[ ! -e "$tmp/.claude-retrofit/incoming/.claude/hooks/check-package-availability.sh" ] \
+    || { echo "FAIL: a hook that already matches was staged"; exit 1; }
+grep -q "^1 other file(s) already matched this version" "$report" \
+    || { echo "FAIL: the matching hook is not counted"; cat "$report"; exit 1; }
 
 # Stale "Tier 3 future" footnote should be gone.
 ! grep -q "Tier 3" "$report" \
@@ -40,4 +45,9 @@ grep -q "block-dangerous-bash.sh" "$report" \
 grep -q "/retrofit" "$report" \
     || { echo "FAIL: footnote missing /retrofit pointer"; exit 1; }
 
-echo "PASS: retrofit REPORT.md classifies staged files + footnote up to date"
+# The skill names the three update steps, in order, ahead of the walk.
+skill=$(tr '\n' ' ' < "$tmp/.claude/skills/retrofit/SKILL.md")
+grep -q 'fetches nothing newer.*git -C ~/.cc-configurator pull.*`cc-configure` in this project.*`/retrofit` — walks it.*## Per-section handling' <<< "$skill" \
+    || { echo "FAIL: /retrofit does not give the three update steps before the walk"; exit 1; }
+
+echo "PASS: retrofit REPORT.md says what differs, counts what matches, and /retrofit names the update steps"
