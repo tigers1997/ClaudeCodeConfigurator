@@ -20,7 +20,7 @@ After that, each turn adds:
 - File content Claude reads.
 - Conversation history, compacted as it grows.
 
-All of it is re-sent on every turn, and the unchanged start of each request is read from the prompt cache at the cheaper cached-token rate; see [The prompt cache](#the-prompt-cache).
+All of it is re-sent on every turn, and while the cache is warm the unchanged start of each request is read from the prompt cache at the cheaper cached-token rate; see [The prompt cache](#the-prompt-cache).
 
 ## The six big levers
 
@@ -65,11 +65,11 @@ Common causes:
 
 ## The prompt cache
 
-Claude Code re-sends the whole context on every turn: the system prompt and tool definitions, then CLAUDE.md, auto memory and unscoped rules, then the conversation. The API caches by exact prefix match, so the part that did not change is read at the cached-token rate and only the new part is processed in full. A change anywhere in the prefix reprocesses everything after it; there is no per-file caching ([prompt-caching docs](https://code.claude.com/docs/en/prompt-caching)).
+Claude Code re-sends the whole context on every turn: the system prompt and tool definitions, then CLAUDE.md, auto memory and unscoped rules, then the conversation. The API caches by exact prefix match, so while the cache is warm the part that did not change is read at the cached-token rate and only the new part is processed in full. A change anywhere in the prefix reprocesses everything after it; there is no per-file caching ([prompt-caching docs](https://code.claude.com/docs/en/prompt-caching)).
 
 **How long it stays warm.** Each cache hit resets the timer. On a Claude subscription within its included usage, the main conversation gets a one-hour cache, and subagents, compaction and other side requests get five minutes. With an API key, a cloud provider, or usage credits past the plan's limit, every request gets five minutes. Since CC 2.1.242, `promptCacheTtl` (main conversation) and `subagentPromptCacheTtl` (everything else) take `5m` or `1h`. With an API key, `"promptCacheTtl": "1h"` keeps the cache through longer breaks, at a higher cache-write rate. Neither key is in SchemaStore's schema yet.
 
-**What costs a cache miss.** Each of these makes the next turn slower and more expensive, once:
+**What costs a cache miss.** After each of these, the next turn processes part or all of the prefix at the full input rate, once:
 - Switching models with `/model`: each model has its own cache, so the whole context is re-read. Pick the model at the start of a session.
 - Changing the effort level on most models, or on any model with `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` set or a HIPAA configuration. Fable 5.1+, Opus 5.5+, Sonnet 5.5+ and Haiku 5.5 keep the cache with an API key or a subscription, and on Bedrock, Google Cloud or a Claude apps gateway from CC 2.1.347.
 - Turning fast mode on or off.
@@ -77,9 +77,9 @@ Claude Code re-sends the whole context on every turn: the system prompt and tool
 - `/compact` or auto-compaction: the conversation is replaced by a summary, so that part of the prefix is rebuilt; the system prompt and tools before it can still be read from the cache.
 - Upgrading Claude Code: the first conversation after an upgrade builds its cache from the top.
 
-**What keeps it:** editing files, editing CLAUDE.md mid-session, changing the permission mode or output style, invoking skills, `/rewind`, and spawning a subagent. Two exceptions are model switches: a skill or command whose `model:` differs from the session's (no shipped skill sets one), and entering or leaving plan mode under `opusplan`. A plugin's skills, commands, agents and hooks never invalidate it. Claude Code reads the root and user CLAUDE.md at session start, so a mid-session edit takes effect after `/clear`, `/compact` or a restart.
+**What keeps it:** editing files, editing CLAUDE.md mid-session, changing the permission mode or output style, invoking skills, `/rewind`, and spawning a subagent. Two exceptions are model switches: a skill or command whose `model:` differs from the session's (no shipped skill sets one), and entering or leaving plan mode under `opusplan`. Loading a plugin's skills, commands, agents and hooks never invalidates it. Claude Code reads the root and user CLAUDE.md at session start, so a mid-session edit takes effect after `/clear`, `/compact` or a restart.
 
-**Idle compaction.** A conversation of 200K+ tokens on the one-hour cache, left idle for about an hour, is compacted before the cache expires, so the next message doesn't reprocess it all: in the terminal since CC 2.1.299, and in the VS Code chat panel and the Desktop app's Code tab since 2.1.314. To keep the full history, set `"idleCompaction": false` (2.1.290+) in any settings file (`settings.local.json.example` ships the stub; the key is not in SchemaStore's schema yet), or use the Idle compaction row in `/config` (2.1.302+).
+**Idle compaction.** A conversation of 200K+ tokens on the one-hour cache, left idle for about an hour, is compacted before the cache expires, so the next message doesn't reprocess it all: in the terminal since CC 2.1.299, and in the VS Code chat panel and the Desktop app's Code tab since 2.1.314. To keep the full history, set `"idleCompaction": false` (2.1.290+; fully honoured from 2.1.349, which fixed a summary still replacing the conversation on return) in any settings file (`settings.local.json.example` ships the stub; the key is not in SchemaStore's schema yet), or use the Idle compaction row in `/config` (2.1.302+).
 
 **Checking it.** `/cost` (or `/usage`) shows a `Prompt cache (main)` line after the first response (CC 2.1.251+): the session's hit ratio, misses, whether the cache is warm, and from 2.1.260 the likely cause of the last miss. Status line scripts get the same numbers in a `prompt_cache` object. Many reads and few writes means the cache is working. Writes also grow with new content, such as a large file read each turn, so check the misses and the last miss's cause before hunting for something that changes the prefix. The `DISABLE_PROMPT_CACHING*` variables are for debugging; leave them unset.
 
