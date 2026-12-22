@@ -1394,9 +1394,10 @@ FORM_SCHEMA = [
             {"key": "default_model", "label": "Default model", "type": "select",
              "options": ["opus", "fable", "sonnet", "haiku"], "default": "opus",
              "help": "opus = Claude Opus ($4 / $20 per Mtok), the default. fable = "
-                     "Claude Fable, the most capable, at twice Opus's price ($8 / $40 "
-                     "for Fable 5.2 on Claude Code 2.1.321+), needs Claude Code "
-                     "2.1.170+. sonnet = tighter cost postures."},
+                     "Claude Fable, the most capable: Fable 5.2 at $8 / $40 (twice "
+                     "Opus) on Claude Code 2.1.321+, Fable 5.1 at $10 / $50 (2.5x) "
+                     "before it; needs Claude Code 2.1.170+. sonnet = tighter cost "
+                     "postures."},
         ],
     },
     {
