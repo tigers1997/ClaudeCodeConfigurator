@@ -4,7 +4,7 @@ Instructions for coding agents working in this repository (Codex, Cursor, Copilo
 
 ## What this is
 
-`cc-configure` (ClaudeCodeConfigurator) is a stdlib-only Python CLI (`configure.py`, `config_schema.py`) that scaffolds a Claude Code configuration, and optionally files for other agent tools, into a project from the templates under `templates/`. Python 3.8 is the floor and there are no third-party Python dependencies. See `CONTRIBUTING.md` for the contributor flow.
+`cc-configure` (ClaudeCodeConfigurator) is a stdlib-only Python CLI (`configure.py`, `config_schema.py`) that scaffolds a Claude Code configuration, and optionally files for other agent tools, into a project from the templates under `templates/`. Python 3.8 is the floor and there are no third-party Python dependencies. It supports Linux only, WSL included (since 2026-12-22): add no code path, script variant or fallback for macOS or native Windows. See `CONTRIBUTING.md` for the contributor flow.
 
 ## Commands
 

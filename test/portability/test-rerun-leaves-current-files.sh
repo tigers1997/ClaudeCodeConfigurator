@@ -7,14 +7,12 @@
 #   2. edited project: each mode handles exactly the files that differ;
 #   3. copies an earlier run staged: gone once this version is in place for the
 #      file, refreshed while it differs, left alone when this run does not settle it.
-# Lives here because line endings and execute bits depend on the platform.
 set -euo pipefail
 
 python3 - <<'EOF'
 import json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
-WINDOWS = os.name == "nt"
 STATE = {".claude-config.json", ".claude/.cc-manifest.json"}  # every real run refreshes these
 STAGED = ".claude-retrofit/incoming/"
 REPORT = ".claude-retrofit/REPORT.md"
@@ -33,7 +31,7 @@ def run(d, *flags):
                         "--dir", str(d), *flags],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
     assert p.returncode == 0, p.stdout
-    return p.stdout.replace("\\", "/")  # Windows prints staged paths with backslashes
+    return p.stdout
 
 def snap(d):
     return {p.relative_to(d).as_posix(): (p.read_bytes(), p.stat().st_mode, p.stat().st_mtime_ns)
@@ -82,10 +80,9 @@ try:
         crlf(d / CRLF_DOC)
         s = d / SETTINGS
         write(s, json.dumps(json.loads(s.read_text(encoding="utf-8")), indent=4))
-        if not WINDOWS:
-            (d / MODE_HOOK).chmod(0o644)
+        (d / MODE_HOOK).chmod(0o644)
         return d
-    differ = {AGENT, CRLF_HOOK} | (set() if WINDOWS else {MODE_HOOK})
+    differ = {AGENT, CRLF_HOOK, MODE_HOOK}
 
     d = edited("skip")
     out, touched = second_run(d)
@@ -93,7 +90,7 @@ try:
     report = (d / REPORT).read_text(encoding="utf-8")
     for text in (out, report):
         assert "line endings only: yours has CRLF" in text, text
-        assert WINDOWS or "execute bit only: yours is not executable" in text, text
+        assert "execute bit only: yours is not executable" in text, text
     assert "/retrofit itself" not in out, out
     # Switching to rename settles the staged copies: ours is installed next to yours.
     run(d, "--on-collision=rename")
@@ -150,13 +147,12 @@ try:
     assert (d / STAGED / "CLAUDE.md").exists(), "the copy of a merged CLAUDE.md was deleted"
     assert "1 file(s) an earlier run staged are still in" in out, out
 
-    if not WINDOWS:  # creating a symlink needs a privilege there
-        d = project("linked")
-        write(tmp / "outside" / CRLF_HOOK, "not ours\n")
-        (d / STAGED).parent.mkdir()
-        (d / STAGED).symlink_to(tmp / "outside", target_is_directory=True)
-        run(d)
-        assert (tmp / "outside" / CRLF_HOOK).exists(), "deleted a file outside the staging tree"
+    d = project("linked")
+    write(tmp / "outside" / CRLF_HOOK, "not ours\n")
+    (d / STAGED).parent.mkdir()
+    (d / STAGED).symlink_to(tmp / "outside", target_is_directory=True)
+    run(d)
+    assert (tmp / "outside" / CRLF_HOOK).exists(), "deleted a file outside the staging tree"
     print("  earlier copies: removed once this version is in place, otherwise refreshed or kept")
 finally:
     shutil.rmtree(str(tmp), ignore_errors=True)

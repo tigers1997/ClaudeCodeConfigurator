@@ -2,14 +2,14 @@
 # Shipped hooks must not depend on tools that aren't there.
 #
 #   stop-run-checks.sh   emitted its report with an unguarded `jq -n`. jq is not
-#                        preinstalled on macOS, Windows, or most Linux distros,
-#                        so on those machines the checks ran, the hook exited 0,
-#                        and Claude never learned anything had failed — the
-#                        entire point of the hook, lost silently.
-#   check-package-availability.sh  bounded each probe with GNU `timeout`, absent
-#                        on stock macOS. The resulting rc=127 took the
+#                        preinstalled on most Linux distros, so on those
+#                        machines the checks ran, the hook exited 0, and Claude
+#                        never learned anything had failed — the entire point of
+#                        the hook, lost silently.
+#   check-package-availability.sh  bounded each probe with GNU `timeout`. Where
+#                        that is missing, the resulting rc=127 took the
 #                        "inconclusive" branch, so the gate disabled itself on
-#                        the first package for every macOS user.
+#                        the first package.
 #
 # Both are tested by running the real scaffolded hook under a PATH that hides
 # the tool, not by grepping the source.
@@ -25,8 +25,7 @@ fakebin="$tmp/fakebin"
 mkdir -p "$fakebin"
 
 # Passthrough shims for the utilities the hooks genuinely need, so PATH can be
-# narrowed to exactly this directory. Written as scripts with an absolute
-# shebang rather than symlinks, because `ln -s` copies on Git Bash.
+# narrowed to exactly this directory.
 shim() {
     local name=$1 real
     real="$(command -v "$name" 2>/dev/null)" || return 0
@@ -76,7 +75,7 @@ payload='{"tool_name":"Bash","tool_input":{"command":"apt install definitely-not
 err2="$tmp/err2.txt"
 printf '%s' "$payload" | CLAUDE_PROJECT_DIR="$tmp" PATH="$fakebin" bash "$avail" >/dev/null 2>"$err2" || true
 if grep -q "probe inconclusive" "$err2"; then
-    echo "FAIL: availability gate went inconclusive with no timeout binary (the macOS bug)"
+    echo "FAIL: availability gate went inconclusive with no timeout binary"
     echo "  stderr: $(head -c 200 "$err2")"
     exit 1
 fi

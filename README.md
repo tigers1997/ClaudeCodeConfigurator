@@ -2,21 +2,22 @@
 
 [![check](https://github.com/tigers1997/ClaudeCodeConfigurator/actions/workflows/check.yml/badge.svg)](https://github.com/tigers1997/ClaudeCodeConfigurator/actions/workflows/check.yml)
 
-Headless CLI that generates Claude Code project scaffolding — `CLAUDE.md`, `.claude/settings.json`, hooks, subagents, skills, per-task MCP profiles, optional GitHub Action — from an interactive intake form. Built for a single developer working in a git-enabled workflow on Linux, macOS, or WSL.
+Headless CLI that generates Claude Code project scaffolding — `CLAUDE.md`, `.claude/settings.json`, hooks, subagents, skills, per-task MCP profiles, optional GitHub Action — from an interactive intake form. Built for a single developer working in a git-enabled workflow on Linux (WSL included).
 
 ## Requirements
 
 **For running `cc-configure`:**
+- **Linux** — any distribution, WSL included
 - **Python 3.8+** — stdlib only, no pip dependencies
 - **git** — used by the installer and (later) by generated hooks / statusline
 - **bash** — the shipped hook scripts and `./claude-ctx` wrapper all use `#!/usr/bin/env bash`
 - **curl** — only for the one-shot install command
-- **Claude Code 2.1.304–2.1.354** — the templates are designed for **2.1.354** (frozen at 2.1.310 on 2026-10-26, moved to 2.1.354 on 2026-12-21 for the 5.6 models; `CLAUDE_CODE_COMPAT` in `config_schema.py`), and nothing they rely on fails silently from 2.1.304 up; `--hook-shell powershell` needs 2.1.309. The configurator runs a preflight check and prints a `[ VERSION WARNINGS ]` block below the minimum (project skills vanish after compaction before 2.1.304, Windows hooks fail open without Git Bash before 2.1.299, the guards' `onFailure` is ignored before 2.1.295) and one informational line above 2.1.354: newer releases are expected to work, and the project no longer tracks Claude Code release by release — file an issue naming your version if something misbehaves. The settings keys the configurator writes actively validate against the published SchemaStore schema (last synced to 2.1.220), with one deliberate exception: the guards' hook `onFailure` (2.1.295) is not in that schema yet, so an editor validating `settings.json` against its `$schema` flags it until SchemaStore syncs; other newer keys ship only as comment stubs in `settings.local.json.example`. Each release states its compat range in `CHANGELOG.md`.
+- **Claude Code 2.1.304–2.1.354** — the templates are designed for **2.1.354** (frozen at 2.1.310 on 2026-10-26, moved to 2.1.354 on 2026-12-21 for the 5.6 models; `CLAUDE_CODE_COMPAT` in `config_schema.py`), and nothing they rely on fails silently from 2.1.304 up. The configurator runs a preflight check and prints a `[ VERSION WARNINGS ]` block below the minimum (project skills vanish after compaction before 2.1.304, the guards' `onFailure` is ignored before 2.1.295) and one informational line above 2.1.354: newer releases are expected to work, and the project no longer tracks Claude Code release by release — file an issue naming your version if something misbehaves. The settings keys the configurator writes actively validate against the published SchemaStore schema (last synced to 2.1.220), with one deliberate exception: the guards' hook `onFailure` (2.1.295) is not in that schema yet, so an editor validating `settings.json` against its `$schema` flags it until SchemaStore syncs; other newer keys ship only as comment stubs in `settings.local.json.example`. Each release states its compat range in `CHANGELOG.md`.
 
 **Generated projects need, depending on which modules you enable:**
 - **`ui`** — `python3` + `git` (used by `statusline.sh` and the last-prompt variant)
 - **`git-workflow`** — whichever formatters/checkers you've selected: typically `prettier`, `ruff`, `gofmt`, `rustfmt`, `tsc`, or `eslint`. The format-on-write hook auto-detects which to invoke based on file extension; missing tools fail silently for that file type. The Stop hook additionally needs **`jq` *or* `python3`** to hand its check report to Claude — it prefers jq, falls back to python3, and says so on stderr if neither is installed rather than dropping the report.
-- **`safety`** — standard POSIX tools (`grep`, `tr`, etc.). The package-availability gate also uses **`jq`**, and bounds each probe with `timeout` (GNU coreutils) or `gtimeout` where present — without a timeout binary the probe simply runs unbounded, and without `jq` the gate stands down rather than guessing.
+- **`safety`** — standard POSIX tools (`grep`, `tr`, etc.). The package-availability gate also uses **`jq`**, and bounds each probe with `timeout` (GNU coreutils) — without it the probe simply runs unbounded, and without `jq` the gate stands down rather than guessing.
 - **`token-efficiency-pro`** — standard POSIX tools (`awk`, `tail`, `wc`)
 - **`mcp`** — `npx` (Node) or `uvx` (Python) depending on which MCP servers you enable; `./claude-ctx` wrapper needs `bash` and the `claude` CLI on PATH
 - **`codex-cli`** — the `codex` CLI on PATH for `/cross-review` (`npm install -g @openai/codex`; `docs/codex-setup.md` covers install, provider and pinning), plus `bash` and `git` for its script. The optional PR workflow needs a `CODEX_API_KEY` repository secret and GitHub-hosted Ubuntu runners.
@@ -24,11 +25,9 @@ Headless CLI that generates Claude Code project scaffolding — `CLAUDE.md`, `.c
 
 ## Platform support
 
-| Platform | Status |
-| --- | --- |
-| **Linux** (Debian/Ubuntu/Arch/Fedora/…) | Primary target. Everything works out of the box. |
-| **macOS** (12+) | Works, and exercised in CI (`portability (macos-latest)`). Bash 3.2 from the system is sufficient — no shipped script uses a bash 4+ construct. GNU `timeout` isn't present by default, so the `safety` package-availability gate runs its probes unbounded unless you have coreutils (`brew install coreutils` gives `gtimeout`, which the hook also accepts). |
-| **Windows** | Claude Code 2.1.120+ runs natively on Windows — when Git Bash is absent, Claude Code falls back to PowerShell as its shell tool. The `.sh` hook scripts this project ships still need a bash interpreter, so every shipped hook entry declares `"shell": "bash"` (honored by Claude Code 2.1.81+): with Git for Windows installed the hooks run under Git Bash even when Claude Code's own shell tool fell back to PowerShell, and without it Claude Code prompts to install Git Bash instead of failing silently (and since 2.1.299 a guard hook with no Git Bash fails closed rather than letting the call through). For a Windows machine with no Git Bash at all, `--hook-shell powershell` installs PowerShell variants of the six core hooks (`block-dangerous-bash`, `scan-secrets`, `format-on-write`, `stop-run-checks`, `pre-compact-snapshot`, `microbit-enforcer`) and sets `"shell": "powershell"` on just those entries — the rest stay bash, since they're Linux/macOS-shaped anyway (apt/brew probing, jq-driven drift diffing). That path needs Claude Code 2.1.309 or later: before it, a hook run in PowerShell did not block on exit 2, and the preflight warns on an older build. WSL remains the option that gets you everything. The template directory uses `dot-claude/` (rewritten to `.claude/` at install) so the templates browse and sync cleanly on filesystems and tools that special-case dotfiles. Scaffolding from Windows is exercised in CI (`portability (windows-latest)`): generated files are written with LF on every platform and the scaffold appends a `.gitattributes` block pinning it, so a Windows-authored `.claude/` still runs on a teammate's Linux/macOS checkout. Git can't carry the executable bit the same way — after your first `git add`, run `git update-index --chmod=+x claude-ctx` (the generated `CLAUDE.md` says so too). |
+Linux only, WSL included. `cc-configure` and `install.sh` stop with an error on macOS and native Windows, which lost support on 2026-12-22; commit `29c62c4` is the last one that supports them.
+
+The template directory uses `dot-claude/` (rewritten to `.claude/` at install) so the templates browse and sync cleanly on filesystems and tools that special-case dotfiles.
 
 ## Install
 
@@ -234,11 +233,6 @@ All five preflight checks are silent on a clean default scaffold; informational 
                         strategy. Every existing file that differs is
                         overwritten with .bak-<ts> (the pre-Tier-2 behavior).
                         Implies --on-collision=overwrite.
---hook-shell SHELL      bash (default) or powershell. powershell installs the
-                        .ps1 variants of the hooks that have one and sets
-                        "shell": "powershell" on those entries; hooks without a
-                        .ps1 sibling stay bash. For Windows machines with no
-                        Git Bash. Persists to .claude-config.json.
 --write-index           Regenerate templates/INDEX.md from MODULES (maintainer
                         tool; --check fails when the committed index is stale).
 --save-config FILE      Save answers to FILE (plus scaffolding)

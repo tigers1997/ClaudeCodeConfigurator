@@ -55,14 +55,12 @@
         "hooks": [
           {
             "type": "command",
-            "shell": "bash",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/block-dangerous-bash.sh",
             "timeout": 10,
             "onFailure": "block"
           },
           {
             "type": "command",
-            "shell": "bash",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-package-availability.sh",
             "timeout": 10
           }
@@ -73,7 +71,6 @@
         "hooks": [
           {
             "type": "command",
-            "shell": "bash",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/scan-secrets.sh",
             "timeout": 10,
             "onFailure": "block"
@@ -85,7 +82,6 @@
         "hooks": [
           {
             "type": "command",
-            "shell": "bash",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/microbit-enforcer.sh",
             "timeout": 10,
             "onFailure": "block"
@@ -99,7 +95,6 @@
         "hooks": [
           {
             "type": "command",
-            "shell": "bash",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format-on-write.sh",
             "timeout": 30
           }
@@ -110,7 +105,6 @@
         "hooks": [
           {
             "type": "command",
-            "shell": "bash",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/truncate-bash-output.sh",
             "timeout": 10
           }
@@ -122,7 +116,6 @@
         "hooks": [
           {
             "type": "command",
-            "shell": "bash",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop-run-checks.sh",
             "timeout": 120
           }
@@ -134,7 +127,6 @@
         "hooks": [
           {
             "type": "command",
-            "shell": "bash",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pre-compact-snapshot.sh",
             "timeout": 15
           }
@@ -147,7 +139,6 @@
         "hooks": [
           {
             "type": "command",
-            "shell": "bash",
             "command": "rm -f \"$CLAUDE_PROJECT_DIR\"/.claude/.frozen \"$CLAUDE_PROJECT_DIR\"/.claude/.guarded \"$CLAUDE_PROJECT_DIR\"/.claude/.careful || true",
             "timeout": 5
           }

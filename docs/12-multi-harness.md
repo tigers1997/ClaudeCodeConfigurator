@@ -25,7 +25,7 @@ Everything below was checked against each tool's official documentation in Novem
 
 Edit project facts in `AGENTS.md`. Keep `CLAUDE.md` for Claude Code specifics. Commit both.
 
-Why an import rather than a symlink (`ln -s AGENTS.md CLAUDE.md`): a symlink cannot hold Claude-only content, Claude Code's Edit and Write tools refuse to write through it, and on Windows Git checks it out as a plain file unless `core.symlinks` is enabled.
+Why an import rather than a symlink (`ln -s AGENTS.md CLAUDE.md`): a symlink cannot hold Claude-only content, and Claude Code's Edit and Write tools refuse to write through it.
 
 A Claude-only scaffold (no `--harness`) is unchanged: one `CLAUDE.md`, no `AGENTS.md`.
 

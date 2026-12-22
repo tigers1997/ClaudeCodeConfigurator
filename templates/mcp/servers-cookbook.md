@@ -93,7 +93,6 @@ For everything else, leave `alwaysLoad` unset and let the model pull tools in as
 
 ## Gotchas
 - Some servers need env vars. Put tokens in your shell env or `1Password` / `op run`, not in `.mcp.json`.
-- Windows paths in `args` need forward slashes or escaped backslashes.
 - Restart Claude Code after editing `.mcp.json` for changes to take effect.
 
 ## Per-task profiles with `claude-ctx`

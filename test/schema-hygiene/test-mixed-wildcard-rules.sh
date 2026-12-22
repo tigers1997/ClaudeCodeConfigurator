@@ -24,14 +24,14 @@ with tempfile.TemporaryDirectory() as d:
         "allow": ["Bash(git log:*)", "Read(./cache/*/sha256:*)"]}}))
     # A shipped .example is scanned too: users copy its rules into settings.
     (p.parent / "settings.local.json.example").write_text(json.dumps({"permissions": {
-        "allow": ["PowerShell(Get-* -Path:*)"]}}))
+        "allow": ["Bash(git * --all:*)"]}}))
     configure.TEMPLATE_DIR = pathlib.Path(d)
     try:
         got = configure.find_mixed_wildcard_rules()
     finally:
         configure.TEMPLATE_DIR = real
-# File-rule path globs keep their literal colon; only Bash/PowerShell rules count.
+# File-rule path globs keep their literal colon; only Bash rules count.
 assert sorted(got) == [("templates/mod/settings-patch.json", "Bash(az * delete:*)"),
-                       ("templates/mod/settings.local.json.example", "PowerShell(Get-* -Path:*)")], got
+                       ("templates/mod/settings.local.json.example", "Bash(git * --all:*)")], got
 print("PASS: no shipped rule mixes * with :*, and a planted one is caught")
 EOF

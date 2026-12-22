@@ -72,7 +72,7 @@ echo "cross-review: reviewing the diff against $base_ref (${base:0:12}) with cod
 # With a prompt argument, `codex exec` still reads piped stdin, appends it to the
 # prompt and waits for it to end. Claude Code's Bash tool hands a command an open
 # pipe, so without `</dev/null` this call would never start. The prompt is complete.
-# ${arr[@]+...} keeps an empty array legal under `set -u` on bash 3.2 (macOS).
+# ${arr[@]+...} keeps an empty array legal under `set -u` before bash 4.4.
 codex exec --sandbox read-only --ephemeral ${profile_args[@]+"${profile_args[@]}"} -o "$out" "$prompt" </dev/null
 
 echo >&2

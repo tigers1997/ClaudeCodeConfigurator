@@ -8,7 +8,7 @@ emit_version_chip() {
   local chips=()
   local sep="·"
 
-  # OS chip — Linux /etc/os-release, macOS sw_vers fallback.
+  # OS chip, from /etc/os-release
   local os_chip
   os_chip=$(_chip_os) || true
   [ -n "$os_chip" ] && chips+=("$os_chip")
@@ -71,12 +71,6 @@ _chip_os() {
       alpine) printf 'alpine%s' "${ver%%.*}" ;;
       *)      printf '%s%s' "$id" "${ver%%.*}" ;;
     esac
-    return 0
-  fi
-  if command -v sw_vers >/dev/null 2>&1; then
-    local ver
-    ver=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)
-    [ -n "$ver" ] && printf 'mac%s' "$ver"
     return 0
   fi
   return 1

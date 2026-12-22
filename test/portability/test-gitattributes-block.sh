@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The scaffold appends a .gitattributes block pinning eol=lf for the bash
-# scripts, so a Windows checkout (core.autocrlf=true) or a CRLF-saving editor
-# can't reintroduce a CR into a shebang and break the hooks for teammates on
-# Linux/macOS. Same managed-block semantics as the .gitignore block: write it
+# scripts, so a checkout with core.autocrlf=true or a CRLF-saving editor can't
+# put a CR into a shebang and break the hooks for teammates.
+# Same managed-block semantics as the .gitignore block: write it
 # when absent, union in missing rules when a prior scaffold's block is there,
 # never touch the user's own lines.
 set -euo pipefail

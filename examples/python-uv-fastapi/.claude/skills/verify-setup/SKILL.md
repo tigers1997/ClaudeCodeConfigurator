@@ -148,7 +148,7 @@ Audit the current project's `.claude/` directory. Produce a checklist report. Do
 
 ### 17. Machine lock (user scope)
 
-- Three locks only a machine-level file can hold: the background updater, auto mode via Shift+Tab, and the auto-mode classifier in plan mode. Read `~/.claude/settings.json` (`%USERPROFILE%\.claude\settings.json` on Windows), one line per lock. Managed settings can carry the same keys; if `claude doctor` already reports auto-updates disabled, say where from instead of warning.
+- Three locks only a machine-level file can hold: the background updater, auto mode via Shift+Tab, and the auto-mode classifier in plan mode. Read `~/.claude/settings.json`, one line per lock. Managed settings can carry the same keys; if `claude doctor` already reports auto-updates disabled, say where from instead of warning.
 - `env.DISABLE_AUTOUPDATER` = `"1"` (or `env.DISABLE_UPDATES` = `"1"`) → `[ ✓ ] Auto-updates: off (DISABLE_AUTOUPDATER in ~/.claude/settings.json)`. Otherwise → `[ ⚠ ] Auto-updates: on — Claude Code updates itself off the designed-for version; add env.DISABLE_AUTOUPDATER: "1" to ~/.claude/settings.json, confirm with claude doctor`. The old `autoUpdates` key in `~/.claude.json` does not count.
 - `disableAutoMode` = `"disable"` (top level or under `permissions`) → `[ ✓ ] Auto mode: removed from the Shift+Tab cycle`. Otherwise → `[ ⚠ ] Auto mode: one Shift+Tab away — set disableAutoMode: "disable" in ~/.claude/settings.json (or discipline_strict in the project)`.
 - `useAutoModeDuringPlan` = `false` → `[ ✓ ] Plan mode: prompts for shell commands`. Otherwise → `[ ⚠ ] Plan mode: the auto-mode classifier approves shell commands silently — set useAutoModeDuringPlan: false in ~/.claude/settings.json or .claude/settings.local.json` (user, local or managed scope only; never the committed `.claude/settings.json`).
@@ -166,7 +166,7 @@ Audit the current project's `.claude/` directory. Produce a checklist report. Do
 
 ### 19. Codex setup (user scope)
 
-- Skip (`[ - ]`) unless `docs/codex-setup.md` or `.claude/skills/cross-review/SKILL.md` exists. Codex reads its providers and profiles from `$CODEX_HOME` (default `~/.codex`; `%USERPROFILE%\.codex` on Windows), which a repository cannot set, so this check reads the user-level files.
+- Skip (`[ - ]`) unless `docs/codex-setup.md` or `.claude/skills/cross-review/SKILL.md` exists. Codex reads its providers and profiles from `$CODEX_HOME` (default `~/.codex`), which a repository cannot set, so this check reads the user-level files.
 - Read `~/.codex/config.toml` (`Grep` for a line starting `[profiles.` or `profile =`). Since Codex 0.134.0, `--profile` no longer reads those: it errors while they remain. Found → `[ ✗ ] Codex profiles: ~/.codex/config.toml still uses the removed [profiles.*] form → move each profile to ~/.codex/<name>.config.toml with top-level keys (docs/codex-setup.md § 3)`.
 - `~/.codex/review.config.toml` exists → `[ ✓ ] Codex review profile: ~/.codex/review.config.toml`. Absent → `[ ⚠ ] Codex review profile: none, so /cross-review uses your default Codex model → create ~/.codex/review.config.toml (docs/codex-setup.md § 3)`. Codex accepts a profile name with no file, so a typo in the file name looks like success.
 - `.github/workflows/holdout-review.yml` exists → add one line `[ - ] Holdout review workflow: needs the CODEX_API_KEY secret (and on Azure CODEX_RESPONSES_ENDPOINT, a secret in a public repository, and the CODEX_REVIEW_MODEL variable); this check cannot see repository secrets`.

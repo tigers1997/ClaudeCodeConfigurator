@@ -7,7 +7,7 @@ Everything on this page happens on your machine (and in CI), not in the reposito
 ## 1. Install and pin Codex
 
 ```bash
-npm install -g @openai/codex@<version>     # or: brew install --cask codex
+npm install -g @openai/codex@<version>
 codex --version
 ```
 

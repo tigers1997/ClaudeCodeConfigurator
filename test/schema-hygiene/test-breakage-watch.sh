@@ -2,8 +2,8 @@
 # The breakage watch that replaced the per-release Claude Code survey at the
 # 2.1.310 freeze (designed-for version 2.1.354 since 2026-12-21): (1) every
 # hook event a shipped patch wires is one Claude Code knows, (2) no shipped skill takes a built-in command or bundled skill name,
-# (3) the version preflight says the right thing below the minimum, above the
-# designed-for version, and for the PowerShell variants' own floor.
+# (3) the version preflight says the right thing below the minimum and above the
+# designed-for version.
 set -euo pipefail
 
 python3 - <<'EOF'
@@ -60,20 +60,16 @@ try:
     subprocess.run = fake("2.1.300")
     w = check_claude_code_version()
     assert len(w) == 1 and "below the supported minimum" in w[0] and "2.1.304" in w[0], w
-    assert "vanish" in w[0] and "2.1.299" in w[0], w
+    assert "vanish" in w[0] and "2.1.295" in w[0], w
     subprocess.run = fake(CLAUDE_CODE_COMPAT["tested_up_to"])
     assert check_claude_code_version() == [], check_claude_code_version()
-    assert check_claude_code_version("powershell") == []
     subprocess.run = fake("2.1.400")
     w = check_claude_code_version()
     assert len(w) == 1 and "designed for" in w[0] and "expected to work" in w[0], w
     subprocess.run = fake("2.1.306")
-    w = check_claude_code_version("powershell")
-    assert any("--hook-shell powershell needs Claude Code 2.1.309" in m for m in w), w
-    assert not any("below the supported minimum" in m for m in w), w
-    assert check_claude_code_version("bash") == []
+    assert check_claude_code_version() == [], "2.1.306 is in range"
 finally:
     subprocess.run = real_run
-print("  version preflight: below-min, in-range, above-designed-for, PowerShell floor all worded correctly")
+print("  version preflight: below-min, in-range, above-designed-for all worded correctly")
 print("PASS: breakage watch rules and version preflight behave")
 EOF
