@@ -50,8 +50,11 @@ if cwd:
         )
         if result.returncode == 0:
             branch = result.stdout.strip() or "detached"
+            # --no-optional-locks: status skips its opportunistic index
+            # rewrite, so a git killed by the timeout can't leave a stale
+            # .git/index.lock that blocks the user's next commit.
             dirty = subprocess.run(
-                ["git", "-C", cwd, "status", "--porcelain"],
+                ["git", "--no-optional-locks", "-C", cwd, "status", "--porcelain"],
                 capture_output=True, text=True, timeout=2,
             )
             if dirty.returncode == 0 and dirty.stdout.strip():
