@@ -32,10 +32,13 @@ try {
     $out = Join-Path $logDir "compact-$ts.md"
 
     # git may be absent, or this may not be a repo: every call degrades to a note.
+    # --no-optional-locks: a git killed by the hook timeout while it rewrites
+    # .git/index leaves .git/index.lock behind. `git diff` takes that lock even
+    # with the flag, so the tracked changes come from `git status`.
     function Invoke-Git {
         param([string[]]$GitArgs)
         try {
-            $result = & git -C $projectDir @GitArgs 2>$null
+            $result = & git --no-optional-locks -C $projectDir @GitArgs 2>$null
             if ($LASTEXITCODE -ne 0) { return '(git returned no output)' }
             if (-not $result) { return '(none)' }
             return ($result -join "`n")
@@ -56,7 +59,7 @@ try {
         (Invoke-Git @('log', '--since=6 hours ago', '--oneline')),
         '',
         '## Files changed since HEAD',
-        (Invoke-Git @('diff', '--name-status'))
+        (Invoke-Git @('status', '--short', '--untracked-files=no'))
     )
 
     # UTF8 without BOM, LF endings: this file may be read on another platform.

@@ -13,19 +13,23 @@ OUT="$LOG_DIR/compact-$TS.md"
 INPUT="$(cat)"
 SESSION="$(printf '%s' "$INPUT" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("session_id",""))')"
 
+# --no-optional-locks: the hook runs under a timeout, and a git killed while it
+# rewrites .git/index leaves .git/index.lock behind, which blocks the next
+# commit. `git diff` takes that lock even with the flag, so the tracked changes
+# come from `git status`, which also compares against HEAD.
 {
   echo "# Pre-compact snapshot $TS"
   echo
   echo "session_id: $SESSION"
   echo
   echo "## Git status"
-  git -C "$PROJECT_DIR" status --short 2>/dev/null || true
+  git --no-optional-locks -C "$PROJECT_DIR" status --short 2>/dev/null || true
   echo
   echo "## Recent commits (this session window)"
-  git -C "$PROJECT_DIR" log --since='6 hours ago' --oneline 2>/dev/null || true
+  git --no-optional-locks -C "$PROJECT_DIR" log --since='6 hours ago' --oneline 2>/dev/null || true
   echo
   echo "## Files changed since HEAD"
-  git -C "$PROJECT_DIR" diff --name-status 2>/dev/null || true
+  git --no-optional-locks -C "$PROJECT_DIR" status --short --untracked-files=no 2>/dev/null || true
 } > "$OUT"
 
 # Emit minimal JSON — don't inject heavy context.
