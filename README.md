@@ -96,19 +96,20 @@ Answers persist to `.claude-config.json` in the project; re-runs with `--yes` re
   - `append` — merge our value-add sections (`## Working with Claude`, `## Claude Code behavior rules`, `## Token efficiency rules`) into your existing CLAUDE.md, preserving everything else verbatim. Idempotent on re-runs (won't double-append).
   - `skip` — your version untouched; ours staged at `.claude-retrofit/incoming/CLAUDE.md`.
   - `overwrite` — your version replaced, original backed up to `*.bak-<ts>`.
-- **Other file-based assets** (skills, agents, rules, hooks) follow `--on-collision` (default `skip`):
+- **Files that already match this version** are left alone in every mode, `--force` included: no rewrite, no backup, no staged copy. `[ UNCHANGED ]` counts them, so running the same version twice changes only the saved answers and the manifest. A script counts as matching only with LF line endings and its execute bit, because without them it does not run.
+- **Other file-based assets** (skills, agents, rules, hooks) that differ follow `--on-collision` (default `skip`):
   - `skip` — your version stays untouched; ours is staged at `.claude-retrofit/incoming/<original-path>` for manual review.
   - `rename` — both coexist: your `review/` stays put, ours installs as `review-cc/`.
   - `overwrite` — your file is replaced, original backed up to `*.bak-<ts>`.
 - A `[ COLLISIONS ]` block lists what happened, and `.claude-retrofit/REPORT.md` records the full set with diff coordinates.
-- `--force` is a kill-switch: skip the merge AND the collision strategy entirely; just overwrite every existing file with `.bak-<ts>` backups (the pre-Tier-2 behavior).
+- `--force` is a kill-switch: skip the merge AND the collision strategy entirely; just overwrite every existing file that differs, with `.bak-<ts>` backups (the pre-Tier-2 behavior).
 - **Pristine + version-controlled?** If your `.claude/` is unmodified configurator output committed to git, `--on-collision overwrite --no-backup` is the cleaner upgrade — `git diff` is your review, `git checkout` your undo, and there's no `.claude-retrofit/` staging tree or `.bak-*` litter (both now gitignored anyway). The structured-asset deep-merge still runs, so settings survive. Stick with the default `skip` whenever `.claude/` may hold uncommitted local edits.
 - `--dry-run` shows the full would-be-written list (`+` for net-new, `~` for merged) without writing anything.
 
 **Resolving staged conflicts.** Two paths after a retrofit run:
 
 - **Manual** — diff each pair from `.claude-retrofit/REPORT.md` and decide per file. Section examples + the bigger triage discipline ("what belongs in CLAUDE.md vs. elsewhere") are in [`docs/09-retrofit-guide.md`](docs/09-retrofit-guide.md).
-- **Guided** — run `/retrofit` in a Claude Code session. The skill walks the report one entry at a time, shows the diff, offers five choices per entry (Keep / Replace / Merge / Rename / Skip), and applies your decision with backups. Ships in `commands-core` so it's available right after the scaffold completes.
+- **Guided** — run `/retrofit` in a Claude Code session. The skill walks the report one entry at a time, shows the diff, offers five choices per entry (Keep / Replace / Merge / Rename / Skip), and applies your decision with backups. Ships in `commands-core` so it's available right after the scaffold completes. It fetches nothing: to bring in a newer version, run `git -C ~/.cc-configurator pull`, then `cc-configure` in the project, then `/retrofit`.
 
 
 ## Stack presets
@@ -171,7 +172,7 @@ Before scaffolding, `cc-configure` runs five non-blocking checks and prints a wa
 - **`[ MODULE WARNINGS ]`** — currently: if the `github-actions` module is selected, verifies the target dir is a git repo with a GitHub remote; otherwise the Action will never trigger.
 - **`[ ENV WARNINGS ]`** — when an MCP server (or an agent that scopes one) is enabled but its required env var isn't set, surfaces it before scaffolding so the silent-never-connected failure mode happens never. Currently checks `GITHUB_TOKEN` (if `mcp_github` is enabled) and `SONATYPE_TOKEN` (if `commands` is selected — `security-auditor` scopes the Sonatype MCP).
 
-Additional informational blocks render when their condition fires: **`[ DESIGN DETECTED ]`** (target dir already has design output — Next-steps printer adapts), **`[ APPLIED ]`** (persona + final module list with active flag values), **`[ DEPRECATED ]`** (legacy `--preset` / `--modules` aliases used), **`[ NOTICE ]`** (one-time persona prompt for v1 configs), **`[ PLACEHOLDERS ]`** (lists every `[TODO:]` field), **`[ NEXT STEPS ]`** (tailored tips), and **`[ MERGED ]` / `[ COLLISIONS ]`** for retrofit runs (see [Use](#use) for retrofit-safety semantics; `.claude-retrofit/REPORT.md` records what happened).
+Additional informational blocks render when their condition fires: **`[ DESIGN DETECTED ]`** (target dir already has design output — Next-steps printer adapts), **`[ APPLIED ]`** (persona + final module list with active flag values), **`[ DEPRECATED ]`** (legacy `--preset` / `--modules` aliases used), **`[ NOTICE ]`** (one-time persona prompt for v1 configs), **`[ PLACEHOLDERS ]`** (lists every `[TODO:]` field), **`[ NEXT STEPS ]`** (tailored tips), and **`[ MERGED ]` / `[ UNCHANGED ]` / `[ COLLISIONS ]`** for retrofit runs (see [Use](#use) for retrofit-safety semantics; `.claude-retrofit/REPORT.md` records what happened).
 
 All five preflight checks are silent on a clean default scaffold; informational blocks are silent unless their condition fires.
 
@@ -210,8 +211,9 @@ All five preflight checks are silent on a clean default scaffold; informational 
 --dry-run               Preview without writing (informational only — bypasses
                         the retrofit-abort behavior)
 --no-backup             Don't back up overwritten files (only relevant with --force)
---on-collision=MODE     How to handle file-based asset collisions (skills,
-                        agents, rules, hooks). MODE is one of:
+--on-collision=MODE     How to handle file-based assets (skills, agents,
+                        rules, hooks) that differ from ours; files that
+                        already match are left alone. MODE is one of:
                           skip      (default) preserve yours; stage ours to
                                     .claude-retrofit/incoming/ for review.
                           rename    install ours alongside as <name>-cc; both
@@ -229,8 +231,9 @@ All five preflight checks are silent on a clean default scaffold; informational 
                           skip      stage ours to .claude-retrofit/incoming/.
                           overwrite replace yours; original backs up.
 --force                 Kill-switch: skip the deep-merge AND the collision
-                        strategy. Every existing file is overwritten with .bak-<ts>
-                        (the pre-Tier-2 behavior). Implies --on-collision=overwrite.
+                        strategy. Every existing file that differs is
+                        overwritten with .bak-<ts> (the pre-Tier-2 behavior).
+                        Implies --on-collision=overwrite.
 --hook-shell SHELL      bash (default) or powershell. powershell installs the
                         .ps1 variants of the hooks that have one and sets
                         "shell": "powershell" on those entries; hooks without a

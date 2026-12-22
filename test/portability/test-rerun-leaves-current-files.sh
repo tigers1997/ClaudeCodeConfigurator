@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# A re-run touches only the files that differ from this version. Before this, a
+# second run of the same version handled every file as a conflict: the default
+# staged a copy of each one (even with --dry-run), `rename` installed a -cc twin
+# of each, and `overwrite` and `--force` backed each one up.
+#   1. unchanged project: no mode writes anything but the two state files;
+#   2. edited project: each mode handles exactly the files that differ;
+#   3. copies an earlier run staged: gone once the file matches, refreshed while
+#      it differs, left alone when this run does not cover the file.
+# Lives here because line endings and execute bits depend on the platform.
+set -euo pipefail
+
+python3 - <<'EOF'
+import json, os, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+WINDOWS = os.name == "nt"
+STATE = {".claude-config.json", ".claude/.cc-manifest.json"}  # every real run refreshes these
+STAGED = ".claude-retrofit/incoming/"
+REPORT = ".claude-retrofit/REPORT.md"
+SETTINGS = ".claude/settings.json"
+AGENT = ".claude/agents/code-reviewer.md"            # edited by the user
+CRLF_HOOK = ".claude/hooks/scan-secrets.sh"          # checked out with CRLF: bash cannot run it
+CRLF_DOC = ".claude/agents/test-runner.md"           # checked out with CRLF: still the same text
+MODE_HOOK = ".claude/hooks/block-dangerous-bash.sh"  # lost its execute bit
+OTHER = ".claude/skills/not-in-this-run/SKILL.md"
+
+tmp = Path(tempfile.mkdtemp())
+
+def run(d, *flags):
+    p = subprocess.run([sys.executable, "configure.py", "--persona", "solo-experienced", "--yes",
+                        "--dir", str(d), *flags],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
+    assert p.returncode == 0, p.stdout
+    return p.stdout.replace("\\", "/")  # Windows prints staged paths with backslashes
+
+def snap(d):
+    return {p.relative_to(d).as_posix(): (p.read_bytes(), p.stat().st_mode, p.stat().st_mtime_ns)
+            for p in d.rglob("*") if p.is_file()}
+
+def second_run(d, *flags):
+    """Run again; return (output, every path added, removed or rewritten)."""
+    before = snap(d)
+    out = run(d, *flags)
+    after = snap(d)
+    return out, {k for k in set(before) | set(after) if before.get(k) != after.get(k)}
+
+def project(name):
+    d = tmp / name
+    shutil.copytree(str(base), str(d))  # keeps modes and times
+    return d
+
+def crlf(path):
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode("utf-8"))
+
+try:
+    base = tmp / "base"
+    run(base)
+
+    # 1. Nothing changed since the last run.
+    for n, flags in enumerate(([], ["--on-collision=rename"], ["--on-collision=overwrite"],
+                               ["--claude-md=skip"], ["--claude-md=overwrite"], ["--force"], ["--dry-run"])):
+        out, touched = second_run(project("same%d" % n), *flags)
+        dry = "--dry-run" in flags
+        assert touched <= (set() if dry else STATE), (flags, sorted(touched))
+        assert "[ UNCHANGED ]" in out and "[ COLLISIONS ]" not in out, (flags, out)
+        assert ("no file to write" if dry else "Nothing to review") in out, (flags, out)
+    print("  unchanged project: 7 modes, nothing staged, renamed, backed up or rewritten")
+
+    # 2. The user edited an agent and reformatted settings.json; a checkout
+    #    changed line endings and dropped an execute bit.
+    def edited(name):
+        d = project(name)
+        with open(str(d / AGENT), "ab") as fh:
+            fh.write(b"my own note\n")
+        crlf(d / CRLF_HOOK)
+        crlf(d / CRLF_DOC)
+        s = d / SETTINGS
+        write(s, json.dumps(json.loads(s.read_text(encoding="utf-8")), indent=4))
+        if not WINDOWS:
+            (d / MODE_HOOK).chmod(0o644)
+        return d
+    differ = {AGENT, CRLF_HOOK} | (set() if WINDOWS else {MODE_HOOK})
+
+    d = edited("skip")
+    out, touched = second_run(d)
+    assert touched - STATE == {STAGED + f for f in differ} | {REPORT}, sorted(touched)
+    report = (d / REPORT).read_text(encoding="utf-8")
+    for text in (out, report):
+        assert "line endings only: yours has CRLF" in text, text
+        assert WINDOWS or "execute bit only: yours is not executable" in text, text
+
+    d = edited("rename")
+    twins = {f.replace(".md", "-cc.md").replace(".sh", "-cc.sh") for f in differ}
+    out, touched = second_run(d, "--on-collision=rename")
+    assert touched - STATE == twins | {REPORT}, sorted(touched)
+    out, touched = second_run(d, "--on-collision=rename")
+    assert touched <= STATE, ("second rename run", sorted(touched))
+
+    for flag, replaced in (("--on-collision=overwrite", differ), ("--force", differ | {SETTINGS})):
+        d = edited(flag.strip("-").replace("=", "-"))
+        out, touched = second_run(d, flag)
+        backups = {f for f in touched if ".bak-" in f}
+        assert {f.split(".bak-")[0] for f in backups} == replaced and len(backups) == len(replaced), (flag, sorted(backups))
+        assert touched - STATE - backups - {REPORT} == replaced, (flag, sorted(touched))
+        assert "Nothing to review" not in out, (flag, out)
+
+    d = edited("dry")
+    write(d / "CLAUDE.md", "# mine\n")
+    out, touched = second_run(d, "--dry-run", "--claude-md=skip")
+    assert not touched, ("dry run wrote", sorted(touched))
+    assert AGENT in out and STAGED + "CLAUDE.md" in out, out
+    print("  edited project: every mode handles exactly the files that differ; a dry run writes nothing")
+
+    # 3. Copies an earlier run left behind.
+    d = project("stale")
+    ours = (d / AGENT).read_bytes()
+    write(d / STAGED / CRLF_HOOK, "old version\n")
+    write(d / REPORT, "old report\n")
+    out = run(d)
+    assert not (d / ".claude-retrofit").exists(), "an old copy of a file that matches was kept"
+    assert "removed 1 staged file(s)" in out, out
+    for f in (CRLF_HOOK, AGENT, OTHER):
+        write(d / STAGED / f, "old version\n")
+    write(d / AGENT, "my own agent\n")
+    run(d)
+    assert not (d / STAGED / CRLF_HOOK).exists(), "an old copy of a file that matches was kept"
+    assert (d / STAGED / AGENT).read_bytes() == ours, "the copy of a file that differs was not refreshed"
+    assert (d / STAGED / OTHER).exists(), "a copy this run does not cover was deleted"
+    print("  earlier copies: removed once the file matches, refreshed while it differs")
+finally:
+    shutil.rmtree(str(tmp), ignore_errors=True)
+EOF
+
+echo "PASS: a re-run leaves files that already match this version alone"

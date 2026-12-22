@@ -2570,11 +2570,47 @@ def deep_merge_mcp(existing: dict, new: dict):
     return out, msg
 
 
+def difference_from(dest: Path, f: dict):
+    """What sets the file at `dest` apart from the one `f` would write, or None
+    when nothing does and a re-run can leave it alone. A missing or unreadable
+    file counts as different.
+
+    A text file checked out with CRLF line endings is still the same file. A
+    script is not: bash fails on the CR, and a hook that lost its execute bit
+    never runs, so both are reported although the text matches."""
+    try:
+        if dest.read_text(encoding="utf-8") != f["content"]:
+            return "content"
+        if f.get("executable"):
+            if dest.read_bytes() != f["content"].encode("utf-8"):
+                return "line endings only: yours has CRLF"
+            if os.name != "nt" and not dest.stat().st_mode & stat.S_IXUSR:
+                return "execute bit only: yours is not executable"
+    except (OSError, UnicodeDecodeError):
+        return "content"
+    return None
+
+
+def drop_current_files(files, target_dir):
+    """Take out of `files` everything that already holds this version, so it is
+    not written, backed up or staged again, whatever the collision strategy.
+    Returns (files_out, current_targets)."""
+    out, current = [], []
+    for f in files:
+        if f.get("unchanged") or difference_from(target_dir / f["target"], f) is None:
+            current.append(f["target"])
+        else:
+            out.append(f)
+    return out, current
+
+
 def apply_structured_merges(files, target_dir):
     """Walk `files` and deep-merge any structured assets (.claude/settings.json
     and .mcp.json) that already exist at the target. Mutates the matching
-    file dict's `content` and adds a `was_merged` flag. Returns a list of
-    (target_relative_path, summary_str) tuples for the [ MERGED ] report.
+    file dict's `content` and adds a `was_merged` flag, or an `unchanged` flag
+    when the merge adds nothing (the user's own formatting then survives).
+    Returns a list of (target_relative_path, summary_str) tuples for the
+    [ MERGED ] report.
 
     Files with unparseable existing JSON are left alone — they'll fall through
     to the Tier 1 retrofit-collision check and abort unless --force is set."""
@@ -2602,6 +2638,10 @@ def apply_structured_merges(files, target_dir):
                 f["merge_warnings"] = merge_warnings
         else:
             merged_data, msg = deep_merge_mcp(existing_data, new_data)
+        if merged_data == existing_data:
+            f["unchanged"] = True
+            messages.append((target, msg + "; nothing to change, file left as it is"))
+            continue
         f["content"] = json.dumps(merged_data, indent=2) + "\n"
         f["was_merged"] = True
         messages.append((target, msg))
@@ -2655,8 +2695,9 @@ def _append_missing_valueadd_sections(existing_text, generated_text):
             "appended": appended_headings}
 
 
-def apply_claudemd_strategy(files, target_dir, strategy):
-    """Handle CLAUDE.md collision according to --claude-md strategy.
+def apply_claudemd_strategy(files, target_dir, strategy, dry_run=False):
+    """Handle CLAUDE.md collision according to --claude-md strategy. A dry run
+    reports the same outcome and writes nothing.
     Returns (merge_msg, collision_entry, files_out):
       - merge_msg: ("CLAUDE.md", <human msg>) for [ MERGED ] block, or None
       - collision_entry: dict for collision_report, or None
@@ -2700,8 +2741,9 @@ def apply_claudemd_strategy(files, target_dir, strategy):
                 out.append(f)
         elif strategy == "skip":
             staged = target_dir / ".claude-retrofit" / "incoming" / "CLAUDE.md"
-            staged.parent.mkdir(parents=True, exist_ok=True)
-            write_text_lf(staged, f["content"])
+            if not dry_run:
+                staged.parent.mkdir(parents=True, exist_ok=True)
+                write_text_lf(staged, f["content"])
             collision_entry = {
                 "target": "CLAUDE.md",
                 "action": "skip",
@@ -2741,21 +2783,25 @@ def collision_renamed_target(target_path):
     return "/".join(parts)
 
 
-def apply_file_collision_strategy(files, target_dir, strategy):
+def apply_file_collision_strategy(files, target_dir, strategy, dry_run=False):
     """Walk non-structured collisions and apply the chosen strategy. Returns
-    (new_files_list, report_entries). Files already merged via
+    (new_files_list, report_entries, current_twins). Files already merged via
     apply_structured_merges (was_merged flag) and files that don't collide
-    pass through untouched.
+    pass through untouched; files that already match never get here
+    (drop_current_files). A dry run reports the same outcome and writes
+    nothing.
 
     Strategies:
       - skip: pop from files list; stage f['content'] to
         .claude-retrofit/incoming/<original-path>; record in report.
-      - rename: change f['target'] to a -cc-suffixed sibling; record.
+      - rename: change f['target'] to a -cc-suffixed sibling; record. A
+        sibling from an earlier run that still matches goes to current_twins.
       - overwrite: leave in files list; record (apply_files writes with .bak).
     """
     import stat as _stat
     report = []
     out = []
+    current_twins = []
     incoming_dir = target_dir / ".claude-retrofit" / "incoming"
     for f in files:
         target = f["target"]
@@ -2770,24 +2816,24 @@ def apply_file_collision_strategy(files, target_dir, strategy):
         # Non-structured collision — apply strategy.
         if strategy == "skip":
             staged = incoming_dir / target
-            staged.parent.mkdir(parents=True, exist_ok=True)
-            write_text_lf(staged, f["content"])
-            if f.get("executable"):
-                staged.chmod(staged.stat().st_mode | _stat.S_IXUSR | _stat.S_IXGRP | _stat.S_IXOTH)
-            try:
-                identical = dest.read_text(encoding="utf-8") == f["content"]
-            except (OSError, UnicodeDecodeError):
-                identical = False
+            if not dry_run:
+                staged.parent.mkdir(parents=True, exist_ok=True)
+                write_text_lf(staged, f["content"])
+                if f.get("executable"):
+                    staged.chmod(staged.stat().st_mode | _stat.S_IXUSR | _stat.S_IXGRP | _stat.S_IXOTH)
             report.append({
                 "target": target,
                 "action": "skip",
                 "incoming": str(staged.relative_to(target_dir)),
-                "identical": identical,
+                "difference": difference_from(dest, f),
             })
             # Drop from files list (don't write to original location).
         elif strategy == "rename":
             renamed = collision_renamed_target(target)
             f["target"] = renamed
+            if difference_from(target_dir / renamed, f) is None:
+                current_twins.append(renamed)
+                continue
             report.append({
                 "target": target,
                 "action": "rename",
@@ -2801,14 +2847,47 @@ def apply_file_collision_strategy(files, target_dir, strategy):
                 "backup": f"{target}.bak-<ts>",
             })
             out.append(f)
-    return out, report
+    return out, report, current_twins
 
 
-def write_retrofit_report(target_dir, structured_merges, collision_report, notes=None):
+def clear_settled_stagings(target_dir, settled):
+    """Delete the copies an earlier run staged for the `settled` targets (files
+    that hold this version now), then `.claude-retrofit/` itself once no copy is
+    left. Returns how many copies went. Such a copy is worse than clutter: once
+    the file has moved on, /retrofit would offer the older version as ours."""
+    root = target_dir / ".claude-retrofit"
+    incoming = root / "incoming"
+    removed = 0
+    for target in settled:
+        staged = incoming / target
+        try:
+            if not staged.is_file():
+                continue
+            staged.unlink()
+            removed += 1
+            folder = staged.parent
+            while folder != root and not any(folder.iterdir()):
+                folder.rmdir()
+                folder = folder.parent
+            if not incoming.exists():
+                report = root / "REPORT.md"
+                if report.exists():
+                    report.unlink()
+                if not any(root.iterdir()):
+                    root.rmdir()
+        except OSError:
+            continue  # e.g. open in an editor on Windows; the next run retries
+    return removed
+
+
+def write_retrofit_report(target_dir, structured_merges, collision_report, notes=None,
+                          unchanged=0):
     """Write .claude-retrofit/REPORT.md describing what the configurator did
-    on a retrofit run. `notes` are free-form follow-ups the run could not
-    perform itself (e.g. the CLAUDE.md that does not import AGENTS.md).
-    Returns the relative path written, or None if the report would be empty."""
+    on a retrofit run. `structured_merges` holds only merges that changed a
+    file, `unchanged` counts the files that already matched, and `notes` are
+    free-form follow-ups the run could not perform itself (e.g. the CLAUDE.md
+    that does not import AGENTS.md). Returns the relative path written, or
+    None if the report would be empty."""
     notes = list(notes or [])
     if not structured_merges and not collision_report and not notes:
         return None
@@ -2827,6 +2906,9 @@ def write_retrofit_report(target_dir, structured_merges, collision_report, notes
              "your customizations win on collisions; the configurator's additions "
              "layer on top. File-based assets used the strategy printed below.",
              ""]
+    if unchanged:
+        lines.append(f"{unchanged} other file(s) already matched this version and were left alone.")
+        lines.append("")
     if structured_merges:
         lines.append("## Deep-merged (structured)")
         lines.append("")
@@ -2834,32 +2916,18 @@ def write_retrofit_report(target_dir, structured_merges, collision_report, notes
             lines.append(f"- `{target_rel}` — {msg}")
         lines.append("")
     if skipped:
-        identical = [r for r in skipped if r.get("identical")]
-        differs = [r for r in skipped if not r.get("identical")]
-        if identical:
-            lines.append("## Skipped — identical to v2 (safe to drop)")
-            lines.append("")
-            lines.append("Your file matches the v2 template byte-for-byte. The staged copy is "
-                         "redundant — delete it from `.claude-retrofit/incoming/` once you've "
-                         "spot-checked. Future-you may also want to delete the original and "
-                         "let the next `cc-configure` run write our copy directly.")
-            lines.append("")
-            lines.append("| Original (yours) | Incoming (identical) |")
-            lines.append("|---|---|")
-            for r in identical:
-                lines.append(f"| `{r['target']}` | `{r['incoming']}` |")
-            lines.append("")
-        if differs:
-            lines.append("## Skipped — differs from v2 (review)")
-            lines.append("")
-            lines.append("Content diverges from the v2 template. Either you customized the "
-                         "file, or v2 evolved the template. Diff each pair to decide.")
-            lines.append("")
-            lines.append("| Original (yours) | Incoming (v2) |")
-            lines.append("|---|---|")
-            for r in differs:
-                lines.append(f"| `{r['target']}` | `{r['incoming']}` |")
-            lines.append("")
+        lines.append("## Skipped — differs from this version (review)")
+        lines.append("")
+        lines.append("Either you customized the file, or the template changed since yours "
+                     "was written. Diff each pair to decide. Where only the line endings or "
+                     "the execute bit differ, the text is the same but yours does not run "
+                     "as a script, so take ours.")
+        lines.append("")
+        lines.append("| Original (yours) | Incoming (this version) | What differs |")
+        lines.append("|---|---|---|")
+        for r in skipped:
+            lines.append(f"| `{r['target']}` | `{r['incoming']}` | {r.get('difference') or 'content'} |")
+        lines.append("")
     if renamed:
         lines.append("## Renamed (both versions installed side-by-side)")
         lines.append("")
@@ -3753,12 +3821,13 @@ def parse_args():
     p.add_argument("--force", action="store_true",
                    help="Equivalent to --on-collision=overwrite AND skip the deep-"
                         "merge of structured assets. Forces a clean install: every "
-                        "existing target file is replaced (originals back up to "
-                        "*.bak-<ts> unless --no-backup is also set).")
+                        "existing target file that differs is replaced (originals "
+                        "back up to *.bak-<ts> unless --no-backup is also set).")
     p.add_argument("--on-collision", choices=["skip", "overwrite", "rename"],
                    default="skip",
-                   help="How to handle collisions on file-based assets (skills, "
-                        "agents, rules, hooks): skip stages our version "
+                   help="How to handle file-based assets (skills, agents, rules, "
+                        "hooks) that differ from ours; files that already match are "
+                        "left alone in every mode. skip stages our version "
                         "to .claude-retrofit/incoming/ for manual review (default); "
                         "overwrite replaces yours with .bak-<ts>; rename installs "
                         "ours at a -cc-suffixed sibling so both coexist. Structured "
@@ -4302,23 +4371,30 @@ def main():
         print(f"  .gitignore: append {len(rules)} rules ({sample})")
 
     # Retrofit Tier 2: structured-asset deep-merge + file-collision strategy.
-    # --force short-circuits both — every existing file is overwritten with
-    # .bak-<ts> (the pre-Tier-2 behavior, kept as a kill-switch).
-    if args.force:
-        merge_messages = []
-        collision_report = []
-    else:
+    # --force short-circuits both — every existing file that differs is
+    # overwritten with .bak-<ts> (the pre-Tier-2 behavior, kept as a
+    # kill-switch). Files that already match drop out first in every mode.
+    merge_messages, merge_warnings, collision_report = [], [], []
+    if not args.force:
         merge_messages = apply_structured_merges(files, target_dir)
+        merge_warnings = [(f["target"], w) for f in files
+                          for w in f.get("merge_warnings", [])]
+    files, current = drop_current_files(files, target_dir)
+    if not args.force:
         # CLAUDE.md gets its own strategy — append-valueadd by default.
         cm_merge, cm_collision, files = apply_claudemd_strategy(
-            files, target_dir, args.claude_md)
+            files, target_dir, args.claude_md, dry_run=args.dry_run)
         if cm_merge is not None:
             merge_messages.append(cm_merge)
         # Other file-based collisions (skills, agents, rules, hooks).
-        files, collision_report = apply_file_collision_strategy(
-            files, target_dir, args.on_collision)
+        files, collision_report, current_twins = apply_file_collision_strategy(
+            files, target_dir, args.on_collision, dry_run=args.dry_run)
+        current += current_twins
         if cm_collision is not None:
             collision_report.append(cm_collision)
+    # A merge that added nothing is still printed, but leaves nothing to review.
+    to_write = {f["target"] for f in files}
+    changed_merges = [m for m in merge_messages if m[0] in to_write]
 
     # Surface what we did to existing files before writes (or in the dry-run
     # output). Both blocks are silent on a clean greenfield install.
@@ -4330,9 +4406,13 @@ def main():
         print(bold(blue("[ MERGED ]")))
         for target_rel, msg in merge_messages:
             print(f"  {tick} {target_rel} — {msg}")
-        for f in files:
-            for w in f.get("merge_warnings", []):
-                print(f"  {yellow('!')} {f['target']}: {w}")
+        for target_rel, w in merge_warnings:
+            print(f"  {yellow('!')} {target_rel}: {w}")
+
+    if current:
+        print()
+        print(bold(blue("[ UNCHANGED ]")))
+        print(f"  {len(current)} file(s) already up to date; left as they are.")
 
     if collision_report:
         print()
@@ -4348,7 +4428,9 @@ def main():
             print(f"  {len(entries)} file(s) {action_label.get(action, action)}:")
             for r in entries[:10]:
                 if action == "skip":
-                    print(f"    {dim('-')} {r['target']} -> {r['incoming']}")
+                    why = r.get("difference") or "content"
+                    note = "" if why == "content" else f" ({why})"
+                    print(f"    {dim('-')} {r['target']} -> {r['incoming']}{note}")
                 elif action == "rename":
                     print(f"    {dim('-')} {r['target']} -> {r['renamed_to']}")
                 else:
@@ -4362,15 +4444,21 @@ def main():
         for f in files:
             tag = green('+') if not f.get("was_merged") else blue('~')
             print(f"    {tag} {f['target']}")
+        if not files:
+            print(dim("    no file to write: each one is up to date or listed above"))
         return
 
     print()
+    # --force reports no merges or collisions, so note here that it replaces files.
+    replaces = any((target_dir / f["target"]).exists() for f in files)
     result = apply_files(files, gitignore_lines, gitattributes_lines, target_dir,
                         dry_run=False, backup=not args.no_backup)
     # Write the retrofit report up-front so its path joins the wrote group
     # rather than landing between backed-up and saved-config lines.
-    report_path = write_retrofit_report(target_dir, merge_messages, collision_report,
-                                        notes=bridge_warnings + stack_config_warnings)
+    cleared = clear_settled_stagings(target_dir, current + result["written"])
+    report_path = write_retrofit_report(target_dir, changed_merges, collision_report,
+                                        notes=bridge_warnings + stack_config_warnings,
+                                        unchanged=len(current))
 
     # Per-task MCP profile alternates render as a single grouped line so
     # they don't visually crowd the active .mcp.json among regular writes.
@@ -4387,6 +4475,9 @@ def main():
         print(f"    {green('wrote')} {report_path}")
     for p in result["backed_up"]:
         print(f"    {yellow('backed up')} {p}")
+    if cleared:
+        print(f"    {yellow('removed')} {cleared} staged file(s) an earlier run left in "
+              ".claude-retrofit/; yours are up to date now")
     if result["gitignore_added"]:
         print(f"    {green('+')} .gitignore (Claude Code block appended)")
     if result["gitattributes_added"]:
@@ -4410,9 +4501,10 @@ def main():
     print(green(bold("Done.")))
     print("Next steps:")
     # Context-aware guidance: was this a fresh-project scaffold or a retrofit?
-    # Heuristic: if any structured asset was deep-merged or any file was
-    # staged/renamed/overwritten, it's a retrofit run. Otherwise fresh.
-    is_retrofit = bool(merge_messages) or bool(collision_report)
+    # Heuristic: if a deep-merge changed a file or any file was staged/renamed/
+    # overwritten, it's a retrofit run. If files were found and none of them
+    # had to change, there is nothing to review. Otherwise fresh.
+    is_retrofit = bool(changed_merges) or bool(collision_report)
     if is_retrofit:
         print("  1. Review the [ MERGED ] / [ COLLISIONS ] output above.")
         print("  2. If anything was staged to .claude-retrofit/incoming/, run")
@@ -4421,6 +4513,10 @@ def main():
         print(dim("     docs/11-getting-started.md and docs/09-retrofit-guide.md."))
         print("  3. Once .claude-retrofit/ is empty, you can delete it.")
         print("  4. Run claude /memory and /context to verify what loaded.")
+    elif (current or merge_messages) and not replaces:
+        print("  Nothing to review: no file was merged, staged, renamed or overwritten.")
+        if report_path:
+            print(f"  {report_path} lists what still needs your attention.")
     elif design_docs:
         primary = design_docs[0]
         print(f"  1. Fold project-wide invariants from {primary} into CLAUDE.md.")
