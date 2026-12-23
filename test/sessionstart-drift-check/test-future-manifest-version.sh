@@ -12,10 +12,10 @@ EOF
 echo '{ "mcpServers": {} }' > "$tmp/.mcp.json"
 
 out=$(CLAUDE_PROJECT_DIR="$tmp" bash templates/mcp/hooks/sessionstart-drift-check.sh 2>&1)
-echo "$out" | grep -q "manifest version 3" \
+grep -q "manifest version 3" <<<"$out" \
     || { echo "FAIL: missing version note in output: '$out'"; exit 1; }
-echo "$out" | grep -q "this hook is v2" \
+grep -q "this hook is v2" <<<"$out" \
     || { echo "FAIL: missing 'hook is v2' phrasing: '$out'"; exit 1; }
-echo "$out" | grep -q "please update cc-configure" \
+grep -q "please update cc-configure" <<<"$out" \
     || { echo "FAIL: missing upgrade recommendation: '$out'"; exit 1; }
 echo "PASS: future manifest version emits one-line upgrade notice"

@@ -17,10 +17,10 @@ echo '{ "mcpServers": {} }' > "$tmp/.mcp.json"
 touch "$tmp/package.json" "$tmp/pyproject.toml"
 
 out=$(CLAUDE_PROJECT_DIR="$tmp" bash templates/mcp/hooks/sessionstart-drift-check.sh 2>&1)
-echo "$out" | grep -q "stack drift" \
+grep -q "stack drift" <<<"$out" \
     || { echo "FAIL: missing 'stack drift' in output: '$out'"; exit 1; }
-echo "$out" | grep -q "added pyproject.toml" \
+grep -q "added pyproject.toml" <<<"$out" \
     || { echo "FAIL: missing 'added pyproject.toml': '$out'"; exit 1; }
-echo "$out" | grep -q "/verify-setup" \
+grep -q "/verify-setup" <<<"$out" \
     || { echo "FAIL: missing /verify-setup pointer: '$out'"; exit 1; }
 echo "PASS: stack drift — added pyproject.toml reported"

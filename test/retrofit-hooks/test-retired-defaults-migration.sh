@@ -39,7 +39,7 @@ assert "Edit(.env)" in deny and "Edit(.env.*)" in deny, f"Edit(.env*) rules miss
 print("  migrated: autoMode removed, Write(.env*) removed")
 PY
 
-printf '%s\n' "$out" | grep -q "retired configurator default" \
+grep -q "retired configurator default" <<<"$out" \
     || { echo "FAIL: [ MERGED ] summary does not mention the retired defaults"; printf '%s\n' "$out" | grep -i merged; exit 1; }
 
 # --- A user-edited autoMode block must survive (and be flagged, not deleted).

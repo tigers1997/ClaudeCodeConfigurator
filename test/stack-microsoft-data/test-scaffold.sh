@@ -27,7 +27,7 @@ done
 [ -x "$a/scripts/validate.sh" ] || { echo "FAIL: scripts/validate.sh is not executable"; exit 1; }
 [ "$(head -n1 "$a/CLAUDE.md")" = "@AGENTS.md" ] || { echo "FAIL: the stack did not pull in the CLAUDE.md bridge"; exit 1; }
 for r in powerbi-tmdl powerbi-report fabric-items power-platform; do
-    sed -n 2p "$a/.claude/rules/$r.md" | grep -q '^paths: \[' || { echo "FAIL: rule $r has no paths: frontmatter"; exit 1; }
+    grep -q '^paths: \[' <<<"$(sed -n 2p "$a/.claude/rules/$r.md")" || { echo "FAIL: rule $r has no paths: frontmatter"; exit 1; }
 done
 
 # Nothing unresolved. (The workflow's ${{ }} expressions are GitHub's, not ours.)

@@ -34,7 +34,7 @@ trap 'rm -rf "$tmp"' EXIT
 python3 test/codex-cli/_make-config.py "$tmp/c.json" 'review_model=bad name'
 rc=0; out=$(python3 configure.py --config "$tmp/c.json" --yes --dir "$tmp/p" 2>&1) || rc=$?
 [ "$rc" = 0 ] || { echo "FAIL: a bad model name blocked the scaffold (exit $rc)"; exit 1; }
-echo "$out" | grep -q 'MODULE WARNINGS' && echo "$out" | grep -q 'codex_review_model' \
+grep -q 'MODULE WARNINGS' <<<"$out" && grep -q 'codex_review_model' <<<"$out" \
     || { echo "FAIL: no [ MODULE WARNINGS ] entry for the bad model name"; echo "$out"; exit 1; }
 [ -f "$tmp/p/docs/codex-setup.md" ] || { echo "FAIL: docs/codex-setup.md not written"; exit 1; }
 

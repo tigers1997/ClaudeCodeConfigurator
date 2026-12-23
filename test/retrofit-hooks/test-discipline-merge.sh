@@ -22,7 +22,7 @@ d["env"].pop("CLAUDE_CODE_ENABLE_TODO_TOOLS", None)
 json.dump(d, open(p, "w", encoding="utf-8"), indent=2)
 PY
 out=$(python3 configure.py --persona solo-experienced --yes --dir "$tmp/a")
-printf '%s\n' "$out" | grep -q "added starting mode (default)" \
+grep -q "added starting mode (default)" <<<"$out" \
     || { echo "FAIL: [ MERGED ] did not report the added starting mode"; printf '%s\n' "$out" | grep -i -A2 MERGED; exit 1; }
 python3 - "$tmp/a/.claude/settings.json" <<'PY'
 import json, sys
@@ -43,7 +43,7 @@ d["env"]["CLAUDE_CODE_FORK_SUBAGENT"] = "1"
 json.dump(d, open(p, "w", encoding="utf-8"), indent=2)
 PY
 out=$(python3 configure.py --persona solo-experienced --yes --dir "$tmp/b")
-printf '%s\n' "$out" | grep -q "kept your starting mode (acceptEdits)" \
+grep -q "kept your starting mode (acceptEdits)" <<<"$out" \
     || { echo "FAIL: [ MERGED ] did not report the kept starting mode"; printf '%s\n' "$out" | grep -i -A2 MERGED; exit 1; }
 python3 - "$tmp/b/.claude/settings.json" <<'PY'
 import json, sys

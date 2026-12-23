@@ -34,7 +34,7 @@ python3 configure.py --yes --harness agents-md --dir "$tmp/a" >/dev/null
 set +e
 out=$(python3 configure.py --persona solo-experienced --yes --codex-ci --dir "$tmp/c" 2>&1); rc=$?
 set -e
-{ [ "$rc" = 2 ] && echo "$out" | grep -q -- '--harness codex'; } || { echo "FAIL: --codex-ci without codex should exit 2 (got $rc)"; echo "$out"; exit 1; }
+{ [ "$rc" = 2 ] && grep -q -- '--harness codex' <<<"$out"; } || { echo "FAIL: --codex-ci without codex should exit 2 (got $rc)"; echo "$out"; exit 1; }
 [ ! -e "$tmp/c/.github" ] || { echo "FAIL: --codex-ci without codex still wrote files"; exit 1; }
 
 # --codex-ci with the harness: the flag persists and the workflow is written.
@@ -47,8 +47,8 @@ python3 configure.py --persona solo-experienced --yes --harness codex --codex-ci
 qm() { printf '%s' "$1" | python3 configure.py --dir "$2" 2>&1; }
 
 out=$(qm $'\n\n\n3\nn\n\n\n' "$tmp/q1")
-echo "$out" | grep -q 'Codex CLI (cross-vendor reviewer' || { echo "FAIL: Codex is not offered as option 3"; exit 1; }
-echo "$out" | grep -q 'Also add the PR review workflow' || { echo "FAIL: follow-up not asked after picking Codex"; exit 1; }
+grep -q 'Codex CLI (cross-vendor reviewer' <<<"$out" || { echo "FAIL: Codex is not offered as option 3"; exit 1; }
+grep -q 'Also add the PR review workflow' <<<"$out" || { echo "FAIL: follow-up not asked after picking Codex"; exit 1; }
 [ "$(selected "$tmp/q1")" = "agents-md codex-cli" ] && [ "$(flag "$tmp/q1" holdout_ci)" = "False" ] \
     || { echo "FAIL: pick 3 + n -> '$(selected "$tmp/q1")' holdout_ci=$(flag "$tmp/q1" holdout_ci)"; exit 1; }
 
@@ -58,18 +58,18 @@ out=$(qm $'\n\n\n3\ny\n\n\n' "$tmp/q2")
 
 # A saved answer is the default on re-run: Enter keeps it, the prompt shows it.
 out=$(qm $'\n\n\n\n\n\n\n' "$tmp/q2")
-echo "$out" | grep -q 'Y/n' || { echo "FAIL: saved holdout_ci=True is not the follow-up default"; exit 1; }
+grep -q 'Y/n' <<<"$out" || { echo "FAIL: saved holdout_ci=True is not the follow-up default"; exit 1; }
 [ "$(flag "$tmp/q2" holdout_ci)" = "True" ] && [ "$(selected "$tmp/q2")" = "agents-md codex-cli" ] \
     || { echo "FAIL: Enter on re-run dropped the saved Codex choice"; exit 1; }
 
 # Not asked when Codex was not picked: gemini only is still six answers.
 out=$(qm $'\n\n\n2\n\n\n' "$tmp/q3")
-echo "$out" | grep -q 'Also add the PR review workflow' && { echo "FAIL: follow-up asked without Codex"; exit 1; }
+grep -q 'Also add the PR review workflow' <<<"$out" && { echo "FAIL: follow-up asked without Codex"; exit 1; }
 [ "$(selected "$tmp/q3")" = "agents-md gemini-cli" ] || { echo "FAIL: gemini pick moved: '$(selected "$tmp/q3")'"; exit 1; }
 
 # --codex-ci pre-answers the follow-up in quick mode (no prompt).
 out=$(printf '\n\n\n\n\n' | python3 configure.py --harness codex --codex-ci --dir "$tmp/q4" 2>&1)
-echo "$out" | grep -q 'Also add the PR review workflow' && { echo "FAIL: follow-up asked although --codex-ci was given"; exit 1; }
+grep -q 'Also add the PR review workflow' <<<"$out" && { echo "FAIL: follow-up asked although --codex-ci was given"; exit 1; }
 [ "$(flag "$tmp/q4" holdout_ci)" = "True" ] || { echo "FAIL: --codex-ci in quick mode did not enable holdout_ci"; exit 1; }
 
 echo "PASS: codex harness selection, --codex-ci and the quick-mode follow-up behave"

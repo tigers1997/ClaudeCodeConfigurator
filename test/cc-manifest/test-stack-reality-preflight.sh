@@ -49,31 +49,31 @@ out=$(run "$d" '{"cmd_typecheck":"tsc --noEmit","cmd_test":"pytest"}')
 # 3. Monorepo: pnpm configured, package.json only in frontend/ -> warn + name subdir
 d="$tmp/monorepo"; mkdir -p "$d/frontend"; touch "$d/frontend/package.json"
 out=$(run "$d" '{"cmd_test":"pnpm test"}' all)
-echo "$out" | grep -q "no package.json at the project root" \
+grep -q "no package.json at the project root" <<<"$out" \
   || { echo "FAIL: monorepo should warn about missing root package.json; got: $out"; exit 1; }
-echo "$out" | grep -q "frontend/" \
+grep -q "frontend/" <<<"$out" \
   || { echo "FAIL: monorepo warning should name the subdir frontend/; got: $out"; exit 1; }
 
 # 4. Containerized + toolchain ABSENT from host (which=none) -> warn + container note
 d="$tmp/container"; mkdir -p "$d/frontend"
 touch "$d/frontend/package.json" "$d/docker-compose.yml"
 out=$(run "$d" '{"cmd_typecheck":"pnpm typecheck","cmd_lint":"pnpm lint","cmd_test":"pnpm test"}' none)
-echo "$out" | grep -q "docker compose exec" \
+grep -q "docker compose exec" <<<"$out" \
   || { echo "FAIL: containerized + toolchain-off-host should get the container note; got: $out"; exit 1; }
-echo "$out" | grep -q "CHECKS entry" \
+grep -q "CHECKS entry" <<<"$out" \
   || { echo "FAIL: container note should point at the CHECKS service field in stop-run-checks.sh; got: $out"; exit 1; }
 
 # 4b. A1: same layout but toolchain IS on host (which=all) -> subdir warn, NO container note
 out=$(run "$d" '{"cmd_typecheck":"pnpm typecheck","cmd_lint":"pnpm lint","cmd_test":"pnpm test"}' all)
-echo "$out" | grep -q "no package.json at the project root" \
+grep -q "no package.json at the project root" <<<"$out" \
   || { echo "FAIL: subdir warning should still fire when toolchain on host; got: $out"; exit 1; }
-echo "$out" | grep -q "docker compose exec" \
+grep -q "docker compose exec" <<<"$out" \
   && { echo "FAIL: container note must be SUPPRESSED when the binary is on the host PATH; got: $out"; exit 1; } || true
 
 # 5. Manifest absent everywhere -> warn "can't run here"
 d="$tmp/absent"; mkdir -p "$d"
 out=$(run "$d" '{"cmd_test":"cargo test"}')
-echo "$out" | grep -q "anywhere in the tree" \
+grep -q "anywhere in the tree" <<<"$out" \
   || { echo "FAIL: fully-absent manifest should warn can't-run; got: $out"; exit 1; }
 
 # 6. cmd_install/build/dev are NOT scanned (stop-run-checks.sh runs only
@@ -86,7 +86,7 @@ out=$(run "$d" '{"cmd_install":"pnpm install"}')
 #    it degrades to a plain split and still extracts the first binary.
 d="$tmp/badquote"; mkdir -p "$d/frontend"; touch "$d/frontend/package.json"
 out=$(run "$d" "{\"cmd_test\":\"pnpm test --grep 'foo\"}" all)
-echo "$out" | grep -q "no package.json at the project root" \
+grep -q "no package.json at the project root" <<<"$out" \
   || { echo "FAIL: malformed-quote cmd should degrade gracefully and still warn; got: $out"; exit 1; }
 
 # 8. Path-like binary (./gradlew) present at root -> NOT off-host (it's a local
@@ -96,9 +96,9 @@ echo "$out" | grep -q "no package.json at the project root" \
 #    irrelevant here — the path branch never calls which.)
 d="$tmp/gradlew"; mkdir -p "$d/app"; touch "$d/app/build.gradle" "$d/gradlew" "$d/docker-compose.yml"
 out=$(run "$d" '{"cmd_test":"./gradlew test"}' none)
-echo "$out" | grep -q "no build.gradle at the project root" \
+grep -q "no build.gradle at the project root" <<<"$out" \
   || { echo "FAIL: gradlew monorepo should warn about missing root build.gradle; got: $out"; exit 1; }
-echo "$out" | grep -q "docker compose exec" \
+grep -q "docker compose exec" <<<"$out" \
   && { echo "FAIL: container note must be suppressed when ./gradlew exists at root; got: $out"; exit 1; } || true
 
 echo "PASS: check_stack_reality — root-mismatch warns, names subdirs, container note gated on host reachability (incl. path-like ./gradlew), stop-hook-key scope, survives malformed quotes, silent when matched"

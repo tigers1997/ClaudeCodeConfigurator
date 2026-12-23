@@ -38,7 +38,7 @@ out=$(printf '%s' "$stdin" \
   | CLAUDE_PROJECT_DIR="$repo" CC_STATUSLINE_NO_VERSION_CHIP=1 bash "$SL" 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
 # A git status that fails (a mistyped flag, say) shows no `*` and leaves the
 # index alone, so the dirty marker proves the status ran.
-printf '%s' "$out" | grep -qF "$branch*" || { echo "FAIL: statusline.sh did not mark the dirty tree as $branch*, so its git status failed; got: $out"; exit 1; }
+grep -qF "$branch*" <<<"$out" || { echo "FAIL: statusline.sh did not mark the dirty tree as $branch*, so its git status failed; got: $out"; exit 1; }
 [ "$(digest)" = "$before" ] || { echo "FAIL: statusline.sh rewrote .git/index, so its git status takes the index lock"; exit 1; }
 
 # Control: in this setup a plain `git status` does rewrite the index, so the

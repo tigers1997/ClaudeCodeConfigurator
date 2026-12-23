@@ -9,7 +9,7 @@ fail=0
 for skill in */SKILL.md; do
     dir=$(dirname "$skill")
     # Frontmatter present?
-    head -1 "$skill" | grep -q '^---$' || { echo "FAIL: $skill no opening ---"; fail=1; continue; }
+    [ "$(head -n1 "$skill")" = "---" ] || { echo "FAIL: $skill no opening ---"; fail=1; continue; }
     # name: matches dir
     name=$(grep -m1 '^name:' "$skill" | sed -E 's/^name:[[:space:]]*//; s/[[:space:]]*$//')
     [ "$name" = "$dir" ] || { echo "FAIL: $skill name=$name but dir=$dir"; fail=1; }

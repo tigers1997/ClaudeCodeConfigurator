@@ -51,7 +51,7 @@ run() {
     out=$(cd "$repo" && g checkout -q --detach "$at" && env -i PATH="$PATH" HEAD_SHA="$head" bash "$tmp/check.sh" 2>&1) || rc=$?
     [ "$rc" = "$want" ] || { echo "FAIL: $name: exit $rc, wanted $want"; echo "$out"; exit 1; }
     if [ "$text" != "-" ]; then
-        echo "$out" | grep -q -F -- "$text" || { echo "FAIL: $name: output lacks '$text'"; echo "$out"; exit 1; }
+        grep -q -F -- "$text" <<<"$out" || { echo "FAIL: $name: output lacks '$text'"; echo "$out"; exit 1; }
     fi
 }
 

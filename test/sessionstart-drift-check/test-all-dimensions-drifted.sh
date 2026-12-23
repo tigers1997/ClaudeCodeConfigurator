@@ -22,11 +22,11 @@ touch "$tmp/pyproject.toml"
 
 out=$(CLAUDE_PROJECT_DIR="$tmp" bash templates/mcp/hooks/sessionstart-drift-check.sh 2>&1)
 
-echo "$out" | grep -q "MCP drift" \
+grep -q "MCP drift" <<<"$out" \
     || { echo "FAIL: missing MCP drift line: $out"; exit 1; }
-echo "$out" | grep -q "stack drift" \
+grep -q "stack drift" <<<"$out" \
     || { echo "FAIL: missing stack drift line: $out"; exit 1; }
-echo "$out" | grep -q "command misalignment" \
+grep -q "command misalignment" <<<"$out" \
     || { echo "FAIL: missing command misalignment line: $out"; exit 1; }
 
 # Expect exactly three drift lines (one per dimension)

@@ -16,8 +16,8 @@ echo '{ "mcpServers": {} }' > "$tmp/.mcp.json"
 # (no package.json created → it counts as removed)
 
 out=$(CLAUDE_PROJECT_DIR="$tmp" bash templates/mcp/hooks/sessionstart-drift-check.sh 2>&1)
-echo "$out" | grep -q "stack drift" \
+grep -q "stack drift" <<<"$out" \
     || { echo "FAIL: missing 'stack drift': '$out'"; exit 1; }
-echo "$out" | grep -q "removed package.json" \
+grep -q "removed package.json" <<<"$out" \
     || { echo "FAIL: missing 'removed package.json': '$out'"; exit 1; }
 echo "PASS: stack drift — removed package.json reported"

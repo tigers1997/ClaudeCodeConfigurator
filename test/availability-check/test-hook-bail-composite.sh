@@ -13,6 +13,6 @@ do
   input=$(jq -cn --arg c "$cmd" '{tool_name:"Bash",tool_input:{command:$c}}')
   out=$(printf '%s' "$input" | bash "$HOOK" 2>&1) && rc=$? || rc=$?
   [ "$rc" -eq 0 ] || { echo "FAIL: rc=$rc for '$cmd' (expected 0)"; exit 1; }
-  echo "$out" | grep -q "composite shell expression" || { echo "FAIL: missing bail note for '$cmd'"; exit 1; }
+  grep -q "composite shell expression" <<<"$out" || { echo "FAIL: missing bail note for '$cmd'"; exit 1; }
 done
 echo "PASS: composite expressions all bail"

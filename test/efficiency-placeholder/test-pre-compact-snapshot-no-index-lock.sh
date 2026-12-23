@@ -39,8 +39,8 @@ out=$(printf '{"session_id":"s1"}' | CLAUDE_PROJECT_DIR="$repo" bash "$hook")
 snap=$(ls "$repo"/.claude/logs/compact-*.md)
 if grep -qE "^## .*topic|$(printf '\033')" "$snap"; then echo "FAIL: status.branch or color.ui shows in the snapshot: $(cat -v "$snap")"; exit 1; fi
 changed=$(awk '/^## Files changed since HEAD/{f=1; next} /^## /{f=0} f' "$snap")
-printf '%s\n' "$changed" | grep -qE '^ ?M +g\.txt$' || { echo "FAIL: 'Files changed since HEAD' does not list g.txt; got: $changed"; exit 1; }
-if printf '%s\n' "$changed" | grep -q 'f\.txt'; then echo "FAIL: a stat-only change was listed as changed: $changed"; exit 1; fi
+grep -qE '^ ?M +g\.txt$' <<<"$changed" || { echo "FAIL: 'Files changed since HEAD' does not list g.txt; got: $changed"; exit 1; }
+if grep -q 'f\.txt' <<<"$changed"; then echo "FAIL: a stat-only change was listed as changed: $changed"; exit 1; fi
 
 # Control: in this setup a plain `git diff` does rewrite the index, so the
 # check above can fail. -c: a global diff.autoRefreshIndex=false would stop it.

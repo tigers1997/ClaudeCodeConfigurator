@@ -13,8 +13,8 @@ cat > "$tmp/.mcp.json" <<'EOF'
 EOF
 
 out=$(CLAUDE_PROJECT_DIR="$tmp" bash templates/mcp/hooks/sessionstart-drift-check.sh 2>&1)
-echo "$out" | grep -q "1 added (shadcn)" \
+grep -q "1 added (shadcn)" <<<"$out" \
     || { echo "FAIL: expected '1 added (shadcn)' in output, got: $out"; exit 1; }
-echo "$out" | grep -q "The user can type /verify-setup for tradeoffs" \
+grep -q "The user can type /verify-setup for tradeoffs" <<<"$out" \
     || { echo "FAIL: missing /verify-setup pointer in output: $out"; exit 1; }
 echo "PASS: one added server → expected one-line summary"

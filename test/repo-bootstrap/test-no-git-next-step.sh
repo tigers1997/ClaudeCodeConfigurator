@@ -9,7 +9,7 @@ trap "rm -rf $tmp" EXIT
 
 # --- case 1: fresh dir, no .git → nudge fires ---
 out1=$(python3 configure.py --persona solo-experienced --yes --dir "$tmp" 2>&1)
-echo "$out1" | grep -qE "No git repo here yet" \
+grep -qE "No git repo here yet" <<<"$out1" \
     || { echo "FAIL: no-git nudge missing when .git/ absent"; echo "$out1" | sed -n '/NEXT STEPS/,/^$/p'; exit 1; }
 
 # --- case 2: re-run with .git present → nudge absent ---
@@ -17,7 +17,7 @@ rm -rf "$tmp"
 tmp=$(mktemp -d)
 mkdir "$tmp/.git"
 out2=$(python3 configure.py --persona solo-experienced --yes --dir "$tmp" 2>&1)
-if echo "$out2" | grep -qE "No git repo here yet"; then
+if grep -qE "No git repo here yet" <<<"$out2"; then
     echo "FAIL: no-git nudge fired despite .git/ present"
     echo "$out2" | sed -n '/NEXT STEPS/,/^$/p'
     exit 1
@@ -27,7 +27,7 @@ fi
 rm -rf "$tmp"
 tmp=$(mktemp -d)
 out3=$(python3 configure.py --persona solo-experienced --yes --dry-run --dir "$tmp" 2>&1)
-if echo "$out3" | grep -qE "No git repo here yet"; then
+if grep -qE "No git repo here yet" <<<"$out3"; then
     echo "FAIL: no-git nudge fired in --dry-run"
     echo "$out3" | sed -n '/NEXT STEPS/,/^$/p'
     exit 1

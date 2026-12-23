@@ -17,6 +17,6 @@ out=$(printf '%s' "$input" | bash "$HOOK" 2>&1) && rc=$? || rc=$?
 input='{"tool_name":"Bash","tool_input":{"command":"apt install -y bash definitely-not-real-xyz123"}}'
 out=$(printf '%s' "$input" | bash "$HOOK" 2>&1) && rc=$? || rc=$?
 [ "$rc" -eq 2 ] || { echo "FAIL: rc=$rc for valid+missing (expected 2)"; exit 1; }
-echo "$out" | grep -q "Missing: definitely-not-real-xyz123" || { echo "FAIL: missing list should not include 'bash'"; echo "$out"; exit 1; }
-echo "$out" | grep -q "Missing: bash" && { echo "FAIL: 'bash' incorrectly listed as missing"; exit 1; }
+grep -q "Missing: definitely-not-real-xyz123" <<<"$out" || { echo "FAIL: missing list should not include 'bash'"; echo "$out"; exit 1; }
+grep -q "Missing: bash" <<<"$out" && { echo "FAIL: 'bash' incorrectly listed as missing"; exit 1; }
 echo "PASS: multi-pkg handled (valid passes; mixed denies with correct missing list)"

@@ -21,13 +21,13 @@ input='{"tool_name":"Bash","tool_input":{"command":"apt install definitely-not-r
 out=$(printf '%s' "$input" | APT_LISTS_DIR="$tmp/lists" bash "$HOOK" 2>&1) && rc=$? || rc=$?
 
 [ "$rc" -eq 2 ] || { echo "FAIL: rc=$rc (expected deny)"; exit 1; }
-echo "$out" | grep -qE "apt cache is [0-9]+ days old" || { echo "FAIL: missing stale-cache warning"; echo "$out"; exit 1; }
+grep -qE "apt cache is [0-9]+ days old" <<<"$out" || { echo "FAIL: missing stale-cache warning"; echo "$out"; exit 1; }
 
 # Now fresh cache → no warning.
 touch "$tmp/lists"
 out=$(printf '%s' "$input" | APT_LISTS_DIR="$tmp/lists" bash "$HOOK" 2>&1) && rc=$? || rc=$?
 [ "$rc" -eq 2 ] || { echo "FAIL: rc=$rc on fresh-cache deny"; exit 1; }
-if echo "$out" | grep -qE "apt cache is [0-9]+ days old"; then
+if grep -qE "apt cache is [0-9]+ days old" <<<"$out"; then
   echo "FAIL: stale warning fired on fresh cache"; exit 1
 fi
 echo "PASS: stale-cache warning fires only when stale"
